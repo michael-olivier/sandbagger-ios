@@ -1,0 +1,403 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		5A6D00000000000000000010 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A6D00000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = 5A6D00000000000000000008;
+			remoteInfo = Sandbagger;
+		};
+		5A6D00000000000000000021 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A6D00000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = 5A6D00000000000000000008;
+			remoteInfo = Sandbagger;
+		};
+		5A6D0000000000000000001B /* SandbaggerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SandbaggerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A6D0000000000000000001C /* SandbaggerUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = SandbaggerUITests; sourceTree = "<group>"; };
+		5A6D00000000000000000004 /* Sandbagger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sandbagger.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A6D00000000000000000005 /* SandbaggerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SandbaggerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A6D00000000000000000006 /* Sandbagger */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Sandbagger; sourceTree = "<group>"; };
+		5A6D00000000000000000007 /* SandbaggerTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = SandbaggerTests; sourceTree = "<group>"; };
+		5A6D00000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				5A6D00000000000000000006,
+				5A6D00000000000000000007,
+				5A6D0000000000000000001C,
+				5A6D00000000000000000003,
+			);
+			sourceTree = "<group>";
+		};
+		5A6D00000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5A6D00000000000000000004,
+				5A6D00000000000000000005,
+				5A6D0000000000000000001B,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5A6D0000000000000000000A = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D0000000000000000000B = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D0000000000000000000C = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D0000000000000000000D = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D0000000000000000000E = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D0000000000000000000F = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D0000000000000000001E = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D0000000000000000001F = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D00000000000000000020 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6D00000000000000000008 /* Sandbagger */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A6D00000000000000000015;
+			buildPhases = (
+				5A6D0000000000000000000A,
+				5A6D0000000000000000000B,
+				5A6D0000000000000000000C,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5A6D00000000000000000006,
+			);
+			name = Sandbagger;
+			productName = Sandbagger;
+			productReference = 5A6D00000000000000000004;
+			productType = "com.apple.product-type.application";
+		};
+		5A6D00000000000000000009 /* SandbaggerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A6D00000000000000000018;
+			buildPhases = (
+				5A6D0000000000000000000D,
+				5A6D0000000000000000000E,
+				5A6D0000000000000000000F,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5A6D00000000000000000011,
+			);
+			fileSystemSynchronizedGroups = (
+				5A6D00000000000000000007,
+			);
+			name = SandbaggerTests;
+			productName = SandbaggerTests;
+			productReference = 5A6D00000000000000000005;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		5A6D0000000000000000001D /* SandbaggerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A6D00000000000000000023;
+			buildPhases = (
+				5A6D0000000000000000001E,
+				5A6D0000000000000000001F,
+				5A6D00000000000000000020,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5A6D00000000000000000022,
+			);
+			fileSystemSynchronizedGroups = (
+				5A6D0000000000000000001C,
+			);
+			name = SandbaggerUITests;
+			productName = SandbaggerUITests;
+			productReference = 5A6D0000000000000000001B;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		5A6D00000000000000000022 = {
+			isa = PBXTargetDependency;
+			target = 5A6D00000000000000000008;
+			targetProxy = 5A6D00000000000000000021;
+		};
+		5A6D00000000000000000011 = {
+			isa = PBXTargetDependency;
+			target = 5A6D00000000000000000008;
+			targetProxy = 5A6D00000000000000000010;
+		};
+		5A6D00000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+				TargetAttributes = {
+					5A6D00000000000000000009 = {
+						TestTargetID = 5A6D00000000000000000008;
+					};
+					5A6D0000000000000000001D = {
+						TestTargetID = 5A6D00000000000000000008;
+					};
+				};
+			};
+			buildConfigurationList = 5A6D00000000000000000012;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5A6D00000000000000000002;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5A6D00000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5A6D00000000000000000008,
+				5A6D00000000000000000009,
+				5A6D0000000000000000001D,
+			);
+		};
+		5A6D00000000000000000013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		5A6D00000000000000000014 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5A6D00000000000000000012 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A6D00000000000000000013,
+				5A6D00000000000000000014,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A6D00000000000000000016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 98G8HD66NK;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Sandbagger;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Light;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.michaelolivier.sandbagger;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5A6D00000000000000000017 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 98G8HD66NK;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Sandbagger;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Light;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.michaelolivier.sandbagger;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		5A6D00000000000000000015 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A6D00000000000000000016,
+				5A6D00000000000000000017,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A6D00000000000000000019 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 98G8HD66NK;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.michaelolivier.sandbagger.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sandbagger.app/Sandbagger";
+			};
+			name = Debug;
+		};
+		5A6D0000000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 98G8HD66NK;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.michaelolivier.sandbagger.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sandbagger.app/Sandbagger";
+			};
+			name = Release;
+		};
+		5A6D00000000000000000018 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A6D00000000000000000019,
+				5A6D0000000000000000001A,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A6D00000000000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 98G8HD66NK;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.michaelolivier.sandbagger.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Sandbagger;
+			};
+			name = Debug;
+		};
+		5A6D00000000000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 98G8HD66NK;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.michaelolivier.sandbagger.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Sandbagger;
+			};
+			name = Release;
+		};
+		5A6D00000000000000000023 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A6D00000000000000000024,
+				5A6D00000000000000000025,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 5A6D00000000000000000001;
+}
