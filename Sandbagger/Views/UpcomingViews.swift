@@ -1,0 +1,253 @@
+import SwiftUI
+
+/// The nearest event: a picture of the course, the facts, and one button that always leads to the right place.
+struct NextEventCard: View {
+    let event: Event
+    let onPlay: () -> Void
+    @Environment(LeagueStore.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CoursePhoto(height: 212)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(event.kindLabel).font(.headline)
+                Text(store.title(of: event)).font(.title2.bold())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.timeAndDate)
+                    Text(event.courseAndHoles)
+                }
+                .font(.body)
+                EventAction(event: event, isOnCard: true, onPlay: onPlay)
+            }
+            .foregroundStyle(.white)
+            .padding(24)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.heroGreen)
+        .clipShape(.rect(cornerRadius: 24))
+    }
+}
+
+/// STAND-IN picture, used for every course until there are real ones. The fade is part of the design.
+struct CoursePhoto: View {
+    let height: CGFloat
+
+    var body: some View {
+        Color.clear
+            .frame(height: height)
+            .frame(maxWidth: .infinity)
+            .overlay { Image("CoursePhoto").resizable().scaledToFill() }
+            .overlay { MoireLines() }
+            .overlay {
+                LinearGradient(
+                    colors: [Color(red: 0.4, green: 0.4, blue: 0.4).opacity(0.35), .black],
+                    startPoint: .top, endPoint: .bottom)
+                    .blendMode(.multiply)
+            }
+            .compositingGroup()
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+/// Start, resume or see the event, whichever fits right now.
+struct EventAction: View {
+    let event: Event
+    /// The smaller white button on the large card.
+    var isOnCard = false
+    let onPlay: () -> Void
+    @Environment(LeagueStore.self) private var store
+
+    var body: some View {
+        switch store.status(of: event) {
+        case .done:
+            Label("All scores are in", systemImage: "checkmark.circle.fill").font(.headline)
+        case .underway(_, let hole):
+            button(PlayStatus.resumeLabel(hole))
+        case .ready(let open):
+            if !event.isOpenForScoring {
+                styled(NavigationLink(value: event) { Text("View Details") })
+                    .accessibilityLabel("View Details, \(event.name)")
+            } else if open.contains(store.currentUserID) {
+                button("Start Round")
+            } else {
+                Label("Your score is in", systemImage: "checkmark.circle.fill").font(.headline)
+                button("Enter Other Scores")
+            }
+        }
+    }
+
+    private func button(_ title: String) -> some View {
+        styled(Button(title, action: onPlay)).accessibilityLabel("\(title), \(event.name)")
+    }
+
+    @ViewBuilder private func styled(_ control: some View) -> some View {
+        if isOnCard { control.buttonStyle(CardButtonStyle()) } else { control.buttonStyle(BigButtonStyle()) }
+    }
+}
+
+/// A later event: the date on the left, then who, where and what.
+struct EventRow: View {
+    let event: Event
+    @Environment(LeagueStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        NavigationLink(value: event) {
+            // The largest text sizes need the full width, so the date moves on top.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+            layout {
+                date
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(store.title(of: event)).font(.title3.bold())
+                    Text(event.shortFacts).font(.subheadline).foregroundStyle(.softText)
+                    avatars
+                }
+                .multilineTextAlignment(.leading)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .cardSurface(cornerRadius: 24)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            "\(event.name), \(store.title(of: event)), \(event.date.formatted(.dateTime.weekday(.wide).month(.wide).day())), \(event.shortFacts)")
+    }
+
+    private var date: some View {
+        VStack(spacing: 0) {
+            Text(event.date.formatted(.dateTime.month(.abbreviated)).uppercased()).font(.headline)
+            Text(event.date.formatted(.dateTime.day())).font(.largeTitle.bold())
+        }
+        .padding(12)
+        .frame(minWidth: 88, maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, maxHeight: .infinity)
+        // Rounded only where it meets the edge of the card. The date is on top at the largest text sizes.
+        .background(Color.brandLime, in: .rect(
+            topLeadingRadius: 24,
+            bottomLeadingRadius: typeSize.isAccessibilitySize ? 0 : 24,
+            bottomTrailingRadius: 0,
+            topTrailingRadius: typeSize.isAccessibilitySize ? 24 : 0))
+    }
+
+    private var avatars: some View {
+        let ids = event.matchup(for: store.currentUserID)?.playerIDs
+            ?? [store.currentUserID] + event.playerIDs.filter { $0 != store.currentUserID }
+        return HStack(spacing: -3) {
+            ForEach(ids.prefix(4), id: \.self) { id in
+                Avatar(player: store.player(id)).overlay { Circle().stroke(.white, lineWidth: 2) }
+            }
+            if ids.count > 4 {
+                Text("+\(ids.count - 4)").font(.subheadline.bold()).foregroundStyle(.softText).padding(.leading, 14)
+            }
+        }
+    }
+}
+
+/// Every event still to play, opened with View All.
+struct UpcomingView: View {
+    /// Opened by value like the events inside it. Mixing the two kinds of link stops the inner ones from opening.
+    struct Link: Hashable {}
+
+    @Environment(LeagueStore.self) private var store
+
+    var body: some View {
+        Page {
+            ForEach(store.upcoming) { EventRow(event: $0) }
+        }
+        .navigationTitle("Upcoming")
+    }
+}
+
+/// One event in full: when, where, who and the rules.
+struct EventDetailView: View {
+    let event: Event
+    let onPlay: () -> Void
+    @Environment(LeagueStore.self) private var store
+
+    var body: some View {
+        Page {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(event.kindLabel).font(.headline).foregroundStyle(.softText)
+                Text(store.title(of: event)).font(.title.bold())
+                Text(event.timeAndDate)
+                Text(event.courseAndHoles)
+                if event.holeCount == 9 { Text(event.holesLabel) }
+                if let game = event.sideGame { Text(game) }
+            }
+            .font(.title3)
+            if event.isOpenForScoring {
+                EventAction(event: event, onPlay: onPlay)
+            } else {
+                Label("You can enter scores on the day of the round.", systemImage: "info.circle.fill").font(.headline)
+            }
+            if let matchup = event.matchup(for: store.currentUserID) {
+                ForEach([matchup.home, matchup.away]) { group($0.name, $0.playerIDs, matchup: matchup) }
+                if event.format == .matchPlay { StrokeNotes(event: event, matchup: matchup) }
+            } else {
+                group("Players", event.playerIDs)
+            }
+            RulesList(event: event)
+        }
+        .navigationTitle(event.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func group(_ title: String, _ playerIDs: [String], matchup: Matchup? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title2.bold())
+            ForEach(playerIDs, id: \.self) { id in
+                HStack(spacing: 12) {
+                    Avatar(player: store.player(id), size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.player(id).name).font(.title3)
+                        if let seat = matchup?.seat(of: id), let index = store.handicaps[id]?.index {
+                            Text("\(seat) player, \(index.formatted(.number.precision(.fractionLength(1)))) handicap")
+                                .font(.body).foregroundStyle(.softText)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .card()
+    }
+}
+
+/// Who gets handicap strokes in a match, and on which holes.
+struct StrokeNotes: View {
+    let event: Event
+    let matchup: Matchup
+    @Environment(LeagueStore.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Handicap strokes").font(.title2.bold())
+            ForEach(store.strokeNotes(for: matchup, in: event), id: \.self) { Text($0).font(.title3) }
+        }
+        .card()
+    }
+}
+
+extension LeagueStore {
+    /// "Aces vs. Fairway Finders" for a league match, or the event's own name.
+    func title(of event: Event) -> String {
+        if let matchup = event.matchup(for: currentUserID) {
+            return "\(matchup.home.name) vs. \(matchup.away.name)"
+        }
+        guard event.kind == .casual else { return event.name }
+        let others = event.playerIDs.filter { $0 != currentUserID }.map { player($0).firstName }
+        return "With " + (others.isEmpty ? "just you" : others.formatted(.list(type: .and)))
+    }
+}
+
+extension Event {
+    var timeAndDate: String {
+        "\(date.formatted(date: .omitted, time: .shortened)) • \(date.formatted(.dateTime.weekday(.wide).month().day()))"
+    }
+    var courseAndHoles: String { "\(course.name), \(holeCount) holes" }
+    var holesLabel: String { holeCount == 9 ? (isBackNine ? "Back 9" : "Front 9") : "\(holeCount) holes" }
+    var shortFacts: String { "\(holesLabel) • \(sideGame ?? course.name)" }
+}

@@ -12,6 +12,8 @@ struct HandicapRecord: Hashable, Sendable {
     let index: Double
     /// Lowest index in the last 12 months.
     let lowIndex: Double
+    /// Since the last update. Below zero means the golfer is getting better.
+    let change: Double
     let roundsThisYear: Int
     let recentRounds: [Round]
 }
@@ -24,7 +26,7 @@ protocol HandicapService: Sendable {
 /// FAKE handicap data for development. Nothing here comes from GHIN.
 struct MockHandicapService: HandicapService {
     func record(for player: Player) -> HandicapRecord {
-        let seat = SampleData.players.firstIndex(of: player) ?? 0
+        let seat = SampleData.everyone.firstIndex(of: player) ?? 0
         let index = SampleData.handicapIndexes[seat % SampleData.handicapIndexes.count]
         let rounds = (0..<5).map { i in
             HandicapRecord.Round(
@@ -36,6 +38,7 @@ struct MockHandicapService: HandicapService {
         }
         return HandicapRecord(
             index: index, lowIndex: index - Double(seat % 4) * 0.6,
+            change: [-0.2, 0.3, 0, -0.5][seat % 4],
             roundsThisYear: 5 + (seat * 7) % 23, recentRounds: rounds)
     }
 }

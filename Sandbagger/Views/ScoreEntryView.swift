@@ -1,47 +1,137 @@
 import SwiftUI
 
-struct ScoringSession: Identifiable {
-    let event: Event
-    let playerIDs: [String]
-    var id: String { event.id + playerIDs.joined() }
-}
-
 /// One hole at a time. Every score starts at par and counts once the hole is saved.
 struct ScoreEntryView: View {
     let session: ScoringSession
+    /// Set when the page sits inside a tab instead of covering the screen.
+    var onExit: (() -> Void)?
 
     @Environment(LeagueStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var hole = 0
     @State private var strokes: [String: Int] = [:]
+    /// Changes left behind by going back a hole. Shown again on return, but not saved yet.
+    @State private var drafts: [Int: [String: Int]] = [:]
     @State private var isReviewing = false
     @State private var isConfirming = false
+    @State private var isFinished = false
+    @State private var isShowingRules = false
+    @State private var isDeleting = false
+    @State private var isShowingScorecard = false
+    @State private var hasOpened = false
 
     private var event: Event { session.event }
-    private var par: Int { event.holes[hole].par }
+    private var isLeague: Bool { if case .league = event.kind { true } else { false } }
+    /// The par this golfer plays the hole at.
+    private func par(_ id: String, at index: Int? = nil) -> Int {
+        event.holes(for: store.player(id))[index ?? hole].par
+    }
+    /// "Par 4", or both when men's and women's par differ and the group plays both.
+    private func parLabel(_ index: Int) -> String {
+        let pars = [Tees.mens, .womens].compactMap { tees in
+            session.playerIDs.first { store.player($0).tees == tees }.map { (tees, par($0, at: index)) }
+        }
+        if Set(pars.map(\.1)).count <= 1 { return "Par \(pars.first?.1 ?? event.holes[index].par)" }
+        return "Par " + pars.map { "\($0.1) (\($0.0.letter))" }.joined(separator: ", ")
+    }
     private var cards: [Scorecard] { session.playerIDs.map { store.card(event: event, playerID: $0) } }
-    private var firstUnsavedHole: Int? {
-        event.holes.indices.first { index in cards.contains { $0.strokes[index] == nil } }
+    private var unsavedHoles: [Int] {
+        event.holes.indices.filter { index in cards.contains { $0.strokes[index] == nil } }
+    }
+    /// Where the main button leads: the next hole, or `nil` for the review once no other hole is missing.
+    private var nextHole: Int? {
+        guard let missed = unsavedHoles.first(where: { $0 != hole }) else { return nil }
+        return hole < event.holeCount - 1 ? hole + 1 : missed
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if isReviewing { review } else { entry }
-            }
-            .navigationTitle(event.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") { dismiss() }.font(.headline)
+        Group {
+            if isLeague {
+                Group { if isReviewing { review } else { leagueEntry } }
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        LeagueScoringHeader(title: store.league.name, format: event.format) { close() } onRules: { isShowingRules = true }
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
+            } else {
+                NavigationStack {
+                    Group {
+                        if isFinished { finished } else if isReviewing { review } else { entry }
+                    }
+                    .navigationTitle(event.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Close") { close() }.font(.headline)
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Rules") { isShowingRules = true }.font(.headline)
+                        }
+                    }
                 }
             }
         }
+        .sheet(isPresented: $isShowingRules) { RulesSheet(event: event) }
+        .sheet(isPresented: $isShowingScorecard) { LeagueScorecard(event: event, playerID: session.playerIDs[0]) }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            if let next = firstUnsavedHole { show(next) } else { isReviewing = true }
+            // Coming back from another tab must not reset the hole being scored.
+            guard !hasOpened else { return }
+            hasOpened = true
+            if let next = unsavedHoles.first { show(next) } else { isReviewing = true }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private func close() {
+        if let onExit { onExit() } else { dismiss() }
+    }
+
+    // MARK: Entering a league hole
+
+    /// Golfers listed next to the opponent they are playing.
+    private var groups: [[String]] {
+        guard let matchup = session.playerIDs.first.flatMap(event.matchup(for:)) else { return [session.playerIDs] }
+        return matchup.pairings
+            .map { [$0.home, $0.away].filter(session.playerIDs.contains) }
+            .filter { !$0.isEmpty }
+    }
+
+    private var leagueEntry: some View {
+        Page {
+            HoleSwitcher(
+                number: event.holes[hole].number, par: parLabel(hole),
+                previous: hole > 0 ? event.holes[hole - 1].number : nil,
+                next: nextHole.map { event.holes[$0].number },
+                onPrevious: goBack, onNext: saveHole)
+            .padding(.top, 16)
+            .padding(.bottom, 17)
+            if let error = store.saveError { Text(error).font(.headline).foregroundStyle(.red) }
+            ForEach(groups, id: \.self) { group in
+                if group != groups.first { Divider().padding(.horizontal, 24) }
+                VStack(spacing: 8) {
+                    ForEach(group, id: \.self) { id in
+                        LeagueStrokeRow(
+                            player: store.player(id), outcomes: store.outcomes(for: id, in: event), current: hole,
+                            received: event.format == .matchPlay ? store.strokesReceived(by: id, in: event)[hole] : 0,
+                            maximum: Scoring.leagueMaximum(par: par(id)), strokes: binding(for: id))
+                    }
+                }
+            }
+            Button { isShowingScorecard = true } label: {
+                Label { Text("View Scorecard") } icon: { Image("ScoreIcons/scorecard").resizable().frame(width: 20, height: 20) }
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .contentMargins(.horizontal, 8, for: .scrollContent) // 24 from the edges, as designed
+    }
+
+    private func goBack() {
+        drafts[hole] = strokes
+        show(hole - 1)
     }
 
     // MARK: Entering a hole
@@ -50,29 +140,46 @@ struct ScoreEntryView: View {
         Page {
             VStack(spacing: 2) {
                 Text("Hole \(event.holes[hole].number)").font(.largeTitle.bold())
-                Text("Par \(par)").font(.title2.weight(.semibold)).foregroundStyle(Color.softText)
+                Text(parLabel(hole)).font(.title2.weight(.semibold)).foregroundStyle(.softText)
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
 
             ForEach(session.playerIDs, id: \.self) { id in
-                StrokeRow(name: store.player(id).name, par: par, strokes: binding(for: id))
+                StrokeRow(name: store.player(id).name, par: par(id), strokes: binding(for: id))
             }
             Text("Scores start at par. Tap + or \u{2212} to change them.")
-                .font(.callout).foregroundStyle(Color.softText)
+                .font(.callout).foregroundStyle(.softText)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
+            if event.kind == .casual {
+                Button("Delete this round", role: .destructive) { isDeleting = true }
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+        }
+        .alert("Delete this round?", isPresented: $isDeleting) {
+            Button("Delete", role: .destructive) {
+                store.deleteCasualRound(event)
+                dismiss()
+            }
+            Button("Keep playing", role: .cancel) {}
+        } message: {
+            Text("All scores from this round will be gone for good.")
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
                 if let error = store.saveError { Text(error).font(.headline).foregroundStyle(.red) }
-                Button(hole == event.holeCount - 1 ? "Save and review" : "Save and go to hole \(event.holes[hole].number + 1)") {
-                    saveHole()
-                }
-                .buttonStyle(BigButtonStyle())
-                if hole > 0 {
-                    Button("Back to hole \(event.holes[hole].number - 1)") { show(hole - 1) }
-                        .buttonStyle(BigButtonStyle(isPrimary: false))
+                if typeSize >= .xxLarge {
+                    nextButton
+                    previousButton
+                } else {
+                    HStack(spacing: 10) {
+                        previousButton
+                        nextButton
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 }
             }
             .padding(16)
@@ -80,25 +187,35 @@ struct ScoreEntryView: View {
         }
     }
 
+    private var nextButton: some View {
+        Button(nextHole.map { "Go to Hole \(event.holes[$0].number)" } ?? "Review Scores") { saveHole() }
+            .buttonStyle(BigButtonStyle())
+    }
+
+    @ViewBuilder private var previousButton: some View {
+        if hole > 0 {
+            Button("Previous Hole (\(event.holes[hole - 1].number))", action: goBack)
+            .buttonStyle(BigButtonStyle(isPrimary: false))
+        }
+    }
+
     private func binding(for id: String) -> Binding<Int> {
-        Binding { strokes[id] ?? par } set: { strokes[id] = $0 }
+        Binding { strokes[id] ?? par(id) } set: { strokes[id] = $0 }
     }
 
     private func show(_ index: Int) {
         hole = index
         strokes = Dictionary(uniqueKeysWithValues: cards.map {
-            ($0.playerID, $0.strokes[index] ?? event.holes[index].par)
+            ($0.playerID, drafts[index]?[$0.playerID] ?? $0.strokes[index] ?? par($0.playerID, at: index))
         })
         isReviewing = false
     }
 
     private func saveHole() {
+        let next = nextHole
         store.saveHole(hole, strokes: strokes, event: event)
-        guard let missed = firstUnsavedHole else {
-            isReviewing = true
-            return
-        }
-        show(hole < event.holeCount - 1 ? hole + 1 : missed)
+        drafts[hole] = nil
+        if let next { show(next) } else { isReviewing = true }
     }
 
     // MARK: Review and submit
@@ -112,7 +229,7 @@ struct ScoreEntryView: View {
                         Text(store.player(card.playerID).name)
                         Spacer()
                         if let gross = card.gross {
-                            Text("\(gross)  (\(Scoring.toPar(gross, par: event.par)))").bold().monospacedDigit()
+                            Text("\(gross)  (\(Scoring.toPar(gross, par: event.par(for: store.player(card.playerID)))))").bold().monospacedDigit()
                         }
                     }
                     .font(.title3)
@@ -129,17 +246,35 @@ struct ScoreEntryView: View {
         .safeAreaInset(edge: .bottom) {
             Button("Submit final scores") { isConfirming = true }
                 .buttonStyle(BigButtonStyle())
-                .disabled(firstUnsavedHole != nil)
+                .disabled(!unsavedHoles.isEmpty)
                 .padding(16)
                 .background(Color.pageBackground)
         }
         .alert("Submit final scores?", isPresented: $isConfirming) {
             Button("Submit") {
-                if store.submit(event: event, playerIDs: session.playerIDs), store.saveError == nil { dismiss() }
+                if store.submit(event: event, playerIDs: session.playerIDs), store.saveError == nil {
+                    if event.kind == .casual { isFinished = true } else { close() }
+                }
             }
             Button("Keep checking", role: .cancel) {}
         } message: {
-            Text("Everyone will see them on the leaderboard. You can't change them after this.")
+            Text(event.kind == .casual
+                ? "This finishes your round. You can't change scores after this."
+                : "Everyone will see them on the leaderboard. You can't change them after this.")
+        }
+    }
+
+    private var finished: some View {
+        Page {
+            Text("Round finished").font(.largeTitle.bold())
+            if let game = event.game { GameNote(game: game) }
+            LeaderboardList(rows: store.leaderboard(event, by: .gross), ranking: .gross, event: event)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button("Done") { dismiss() }
+                .buttonStyle(BigButtonStyle())
+                .padding(16)
+                .background(Color.pageBackground)
         }
     }
 
@@ -147,7 +282,7 @@ struct ScoreEntryView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Hole \(event.holes[index].number)").bold()
-                Text("Par \(event.holes[index].par)").foregroundStyle(Color.softText)
+                Text(parLabel(index)).foregroundStyle(.softText)
                 Spacer()
                 Image(systemName: "pencil").accessibilityHidden(true)
             }
@@ -177,13 +312,13 @@ struct StrokeRow: View {
         layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.title3.bold())
-                Text(Scoring.holeName(strokes: strokes, par: par)).font(.body).foregroundStyle(Color.softText)
+                Text(Scoring.holeName(strokes: strokes, par: par)).font(.body).foregroundStyle(.softText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 step("minus", by: -1, label: "One less stroke for \(name)")
                 Text("\(strokes)")
-                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    .font(.system(size: 40, weight: .heavy))
                     .monospacedDigit()
                     .frame(minWidth: 52)
                     .accessibilityLabel("\(name), \(strokes) strokes")

@@ -1,53 +1,584 @@
+import CoreLocation
 import XCTest
 
 final class RoundTests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     @MainActor func testGroupRoundReachesLeaderboard() {
-        let app = launch()
-        app.buttons["Enter scores for my group"].tap()
-        app.buttons["One more stroke for Michael Olivier"].tap()
-        for hole in 2...9 { app.buttons["Save and go to hole \(hole)"].tap() }
-        app.buttons["Save and review"].tap()
+        let app = launch("-skipSplash")
+        capture(app, "home")
+        XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["Home", "League", "Tournaments", "Settings", "Search"])
+        XCTAssertFalse(app.buttons["On Your Own"].exists)
+        XCTAssertFalse(app.staticTexts["Casual"].exists)
+        app.buttons["Start Round, Week 4"].tap()
+        // League matches are scored inside the League tab.
+        XCTAssertTrue(app.buttons["My Whole Group"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["League"].isSelected)
+        capture(app, "who")
+        app.buttons["My Whole Group"].tap()
+        // Opponents sit together, and nobody can go past double par.
+        let plus = app.buttons["One more stroke for Michael Olivier"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 5))
+        XCTAssertLessThan(app.buttons["One more stroke for Carlos Rivera"].frame.minY, app.buttons["One more stroke for Sarah Chen"].frame.minY)
+        for _ in 0..<4 { plus.tap() }
+        XCTAssertFalse(plus.isEnabled)
+        capture(app, "maximum")
+        for _ in 0..<3 { app.buttons["One less stroke for Michael Olivier"].tap() }
+        for hole in 2...3 { app.buttons["Go to Hole \(hole)"].tap() }
+
+        // Going back must not lose a score that was already changed on this hole.
+        app.buttons["One more stroke for Sarah Chen"].tap()
+        capture(app, "buttons")
+        XCTAssertLessThan(app.buttons["Back to Hole 2"].frame.maxX, app.buttons["Go to Hole 4"].frame.minX)
+        XCTAssertTrue(app.staticTexts["Holes won 0, lost 2, tied 0"].exists || app.otherElements["Holes won 0, lost 2, tied 0"].exists)
+        // Carlos gets a stroke on the three hardest holes: 2, 5 and 8. Megan gets one on 5.
+        XCTAssertFalse(app.staticTexts["Carlos gets a stroke"].exists)
+        app.buttons["Back to Hole 2"].tap()
+        XCTAssertTrue(app.staticTexts["Carlos gets a stroke"].exists)
+        XCTAssertFalse(app.staticTexts["Megan gets a stroke"].exists)
+        app.buttons["Go to Hole 3"].tap()
+        XCTAssertTrue(app.staticTexts["Sarah Chen, 5 strokes"].exists)
+
+        // Looking at another tab leaves the hole as it was.
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Your profile"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["League"].tap()
+        XCTAssertTrue(app.staticTexts["Sarah Chen, 5 strokes"].waitForExistence(timeout: 5))
+        for _ in 0..<3 where !app.buttons["View Scorecard"].isHittable { app.swipeUp() }
+        app.buttons["View Scorecard"].tap()
+        XCTAssertTrue(app.staticTexts["Aces vs. Fairway Finders"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "scorecard")
+        app.buttons["Close"].tap()
+
+        // Back returns to Home, and the match can be picked up again.
+        app.buttons["Back"].tap()
+        let resume = app.buttons["Resume at Hole 3, Week 4"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        XCTAssertTrue(app.staticTexts["Sarah Chen, 4 strokes"].waitForExistence(timeout: 5))
+        app.buttons["One more stroke for Sarah Chen"].tap()
+
+        for hole in 4...5 { app.buttons["Go to Hole \(hole)"].tap() }
+        XCTAssertTrue(app.staticTexts["Carlos gets a stroke"].exists && app.staticTexts["Megan gets a stroke"].exists)
+        app.buttons["One less stroke for Michael Olivier"].tap()
+        app.buttons["Go to Hole 6"].tap()
+        for _ in 0..<2 { app.buttons["One more stroke for Carlos Rivera"].tap() }
+        for hole in 7...9 { app.buttons["Go to Hole \(hole)"].tap() }
+        for _ in 0..<3 where !app.buttons["View Scorecard"].isHittable { app.swipeUp() }
+        app.buttons["View Scorecard"].tap()
+        let michael = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Michael: hole 1, 5; hole 2, 5'")).firstMatch
+        XCTAssertTrue(michael.waitForExistence(timeout: 5))
+        XCTAssertTrue(michael.label.contains("hole 6, 4, won"))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "scorecard-full")
+        app.buttons["Close"].tap()
+        app.buttons["Review Scores"].tap()
         XCTAssertTrue(app.staticTexts["Check your scores"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Michael Olivier, 37  (+1)"].exists)
+        XCTAssertTrue(app.staticTexts["Michael Olivier, 36  (E)"].exists)
+        XCTAssertTrue(app.staticTexts["Sarah Chen, 35  (+1)"].exists)
         capture(app, "review")
 
         app.buttons["Submit final scores"].tap()
         app.alerts.buttons["Submit"].tap()
-        XCTAssertTrue(app.staticTexts["All scores are in"].waitForExistence(timeout: 5))
+        // With the league match finished, the tournament moves up to be next.
+        XCTAssertTrue(app.buttons["Start Round, Sandbagger Classic"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Start Round, Week 4"].exists)
+        capture(app, "home-after-league")
 
-        app.tabBars.buttons["Leaders"].tap()
+        app.tabBars.buttons["League"].tap()
         XCTAssertTrue(app.staticTexts["Team matches"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Waiting for scores from Michael, Sarah, Carlos, and Megan"].exists)
         app.staticTexts["How the points were won"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Carlos won 3 holes and Michael won 1. 1 point."].waitForExistence(timeout: 5))
         capture(app, "week")
-        app.buttons["Season"].tap()
-        capture(app, "season")
-        app.buttons["Tournament"].tap()
+        app.buttons["Standings"].tap()
+        XCTAssertTrue(app.staticTexts["Aces"].exists || app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Aces'")).count > 0)
+        capture(app, "standings")
+        app.tabBars.buttons["Tournaments"].tap()
         capture(app, "tournament")
+    }
+
+    @MainActor func testSettingsAndSearch() {
+        let app = launch("-skipSplash")
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Your profile"].waitForExistence(timeout: 5))
+        capture(app, "settings")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Michael Olivier'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recent rounds"].waitForExistence(timeout: 5))
+
+        // Search slides the tabs aside to make room for the field. The page behind stays as it was.
+        app.tabBars.buttons["League"].tap()
+        app.buttons["Standings"].tap()
+        let standings = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Teams are ranked'")).firstMatch
+        XCTAssertTrue(standings.waitForExistence(timeout: 5))
+        let before = standings.frame
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1) // let the slide finish for the screenshot
+        capture(app, "search-open")
+        app.buttons["Close search"].tap()
+        XCTAssertTrue(standings.waitForExistence(timeout: 5))
+        XCTAssertEqual(standings.frame, before)
+        XCTAssertTrue(app.tabBars.buttons["League"].isSelected)
+        capture(app, "search-closed")
+
+        // Suggestions follow each letter.
+        openSearch(app)
+        capture(app, "search-typing")
+        let carlos = app.buttons["Carlos Rivera, Fairway Finders"], cole = app.buttons["Cole Bennett, Tin Cup"]
+        XCTAssertFalse(app.staticTexts["Suggestions"].exists)
+        field.typeText("c")
+        XCTAssertTrue(app.staticTexts["Suggestions"].waitForExistence(timeout: 5))
+        XCTAssertTrue(carlos.exists && cole.exists)
+        Thread.sleep(forTimeInterval: 1) // let the drawer finish sliding for the screenshot
+        capture(app, "search-c")
+        field.typeText("a")
+        XCTAssertTrue(cole.waitForNonExistence(timeout: 5))
+        capture(app, "search-ca")
+        carlos.tap()
+        XCTAssertTrue(app.staticTexts["Recent rounds"].waitForExistence(timeout: 5))
+        capture(app, "player")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(carlos.waitForExistence(timeout: 5))
+        capture(app, "search-back")
+
+        // The X returns to the page, and the next search starts empty.
+        app.buttons["Close"].tap()
+        XCTAssertTrue(standings.waitForExistence(timeout: 5))
+        openSearch(app)
+        XCTAssertFalse(app.staticTexts["Suggestions"].exists)
+        field.typeText("zz")
+        XCTAssertTrue(app.staticTexts["Nothing matches \u{201C}zz\u{201D}."].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        XCTAssertTrue(standings.waitForExistence(timeout: 5))
+        openSearch(app)
+        field.typeText("classic")
+        app.buttons["Sandbagger Classic, Tournament"].tap()
+        XCTAssertTrue(app.staticTexts["Rank by"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testCasualRoundCanBeResumedAndFinished() {
+        let app = launch("-skipSplash", "-casualPlay")
+        openPlay(app)
+        XCTAssertTrue(app.staticTexts["Select Course"].exists)
+        let rows = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' mi'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.element(boundBy: 0).label, "Oakmont Valley GC, Denver, CO, 2.3 mi")
+        capture(app, "drawer")
+
+        // Favorites, through the dropdown.
+        app.buttons["Add Pinehurst Links to favorites"].tap()
+        app.buttons["Show Nearby courses"].tap()
+        XCTAssertTrue(app.buttons["Recent"].waitForExistence(timeout: 5))
+        capture(app, "dropdown")
+        app.buttons["Favorites"].tap()
+        XCTAssertTrue(app.buttons["Show Favorites courses"].waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 1)
+
+        // Search looks past the chosen list.
+        let search = app.textFields["Search for a course..."]
+        search.tap()
+        search.typeText("golden")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Foothills Ridge GC'")).firstMatch.waitForExistence(timeout: 5))
+        capture(app, "search")
+        app.buttons["Clear search"].tap()
+
+        // The X closes the drawer without starting anything.
+        app.buttons["Close"].tap()
+        let friends = app.buttons["With Friends, Keep everyone's score and play a game"]
+        XCTAssertTrue(friends.waitForExistence(timeout: 5))
+        friends.tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        rows.element(boundBy: 0).tap()
+
+        // Games open up as golfers are added.
+        let start = app.buttons["Start Round"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertFalse(start.isEnabled)
+        add("Bob", to: app)
+        add("Sue", to: app)
+        app.swipeUp()
+        app.buttons["Other Games"].tap()
+        app.swipeUp()
+        XCTAssertFalse(app.buttons["Wolf, Pick a partner or go it alone, Needs 4 players"].isEnabled)
+        capture(app, "games-three")
+        app.buttons["Skins, Win a hole outright to win a skin"].tap()
+        capture(app, "games-picked")
+        start.tap()
+        capture(app, "game-entry")
+        app.buttons["One more stroke for Bob"].tap()
+        app.buttons["Go to Hole 2"].tap()
+        app.buttons["Close"].tap()
+
+        app.tabBars.buttons["Home"].tap()
+        let resume = app.buttons["Resume at Hole 2, Skins"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        capture(app, "home-resume")
+        resume.tap()
+        for hole in 3...18 { app.buttons["Go to Hole \(hole)"].tap() }
+        app.buttons["Review Scores"].tap()
+        app.buttons["Submit final scores"].tap()
+        app.alerts.buttons["Submit"].tap()
+        XCTAssertTrue(app.staticTexts["Round finished"].waitForExistence(timeout: 5))
+        capture(app, "casual-finished")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["On Your Own"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testSwitchingDemoProfiles() {
+        let app = launch("-skipSplash")
+        let week = app.buttons["Start Round, Week 4"], classic = row(app, "Sandbagger Classic")
+        XCTAssertTrue(week.waitForExistence(timeout: 5) && classic.exists)
+
+        // Leave a round half finished, to check that nobody else sees it.
+        classic.tap()
+        app.buttons["Start Round, Sandbagger Classic"].tap()
+        app.buttons["Go to Hole 2"].tap()
+        app.buttons["Close"].tap()
+        let resume = app.buttons["Resume at Hole 2, Sandbagger Classic"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        switchProfile(app, from: "Michael", to: "Tom Bradley", shot: "profiles")
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Birdie Hunters vs. Mulligan Crew"].exists)
+        XCTAssertFalse(classic.exists || resume.exists)
+        capture(app, "home-league-only")
+        app.tabBars.buttons["Tournaments"].tap()
+        XCTAssertTrue(app.staticTexts["You're not in any tournaments yet"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Home"].tap()
+
+        switchProfile(app, from: "Tom", to: "Walt Hayes")
+        XCTAssertTrue(app.buttons["Start Round, Sandbagger Classic"].waitForExistence(timeout: 5))
+        XCTAssertFalse(week.exists)
+        XCTAssertFalse(app.buttons["See Local Leagues"].exists)
+        capture(app, "home-tournament-only")
+        app.tabBars.buttons["League"].tap()
+        XCTAssertTrue(app.staticTexts["You're not in a league yet"].waitForExistence(timeout: 5))
+        capture(app, "league-none")
+        app.tabBars.buttons["Home"].tap()
+
+        switchProfile(app, from: "Walt", to: "Michael Olivier")
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        app.buttons["changeProfile"].tap()
+        app.buttons["Start Michael Over"].tap()
+        app.alerts.buttons["Start Over"].tap()
+        XCTAssertTrue(classic.waitForExistence(timeout: 5))
+        XCTAssertFalse(resume.exists)
+    }
+
+    @MainActor func testUpcomingEvents() {
+        let app = launch("-skipSplash", "-demoProfile", "leagueOnly")
+        XCTAssertTrue(app.buttons["Start Round, Week 4"].waitForExistence(timeout: 5))
+        app.buttons["View All"].tap()
+        XCTAssertTrue(row(app, "Week 7").waitForExistence(timeout: 5))
+        capture(app, "upcoming-all")
+        row(app, "Week 5").tap()
+        // A round on a later day can be read about, but not scored yet.
+        XCTAssertTrue(app.staticTexts["You can enter scores on the day of the round."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Back 9"].exists)
+        XCTAssertFalse(app.buttons["Start Round, Week 5"].exists)
+        capture(app, "event-details")
+        app.swipeUp()
+        capture(app, "event-details-2")
+    }
+
+    @MainActor func testLargeTextKeepsHomeUsable() {
+        let app = launch("-skipSplash", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        XCTAssertTrue(app.buttons["Start Round, Week 4"].waitForExistence(timeout: 5))
+        capture(app, "large-home")
+        app.swipeUp()
+        capture(app, "large-home-2")
+        for _ in 0..<3 where !row(app, "Sandbagger Classic").isHittable { app.swipeUp() }
+        capture(app, "large-home-3")
+        XCTAssertTrue(row(app, "Sandbagger Classic").isHittable)
+    }
+
+    @MainActor func testConnectingToALeague() {
+        let app = launch("-skipSplash", "-demoProfile", "justJoined")
+        let connect = app.buttons["Connect to Your League"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 5))
+        capture(app, "home-just-joined")
+        connect.tap()
+        let field = app.textFields["League code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        capture(app, "connect-code")
+        field.tap()
+        field.typeText("nope\n")
+        XCTAssertTrue(app.staticTexts["That code didn't match a league. Check it and try again."].waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "golf 26\n")
+        XCTAssertTrue(app.staticTexts["Is this you?"].waitForExistence(timeout: 5))
+        capture(app, "connect-confirm")
+        app.buttons["Yes, That's Me"].tap()
+        XCTAssertTrue(app.staticTexts["Your next match"].waitForExistence(timeout: 5))
+        capture(app, "connect-done")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Start Round, Week 4"].waitForExistence(timeout: 5))
+        XCTAssertFalse(connect.exists)
+        capture(app, "home-connected")
+    }
+
+    @MainActor func testLookingForALeague() {
+        let app = launch("-skipSplash", "-demoProfile", "looking")
+        XCTAssertTrue(app.buttons["See Local Leagues"].waitForExistence(timeout: 5))
+        capture(app, "home-looking")
+        app.buttons["See Local Leagues"].tap()
+        allowLocation()
+        let ask = app.buttons["Ask to Join, Lakewood Nine and Dine"]
+        for _ in 0..<4 where !(ask.exists && ask.isHittable) { app.swipeUp() }
+        ask.tap()
+        XCTAssertTrue(app.buttons["Cancel Request, Lakewood Nine and Dine"].waitForExistence(timeout: 5))
+        capture(app, "local-leagues")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["See Local Leagues"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Waiting to hear back'")).firstMatch.exists)
+        capture(app, "home-asked")
+
+        // A real code, but the director hasn't added this golfer.
+        app.swipeUp()
+        app.buttons["Enter My Code"].tap()
+        app.textFields["League code"].tap()
+        app.textFields["League code"].typeText("GOLF26\n")
+        XCTAssertTrue(app.buttons["OK"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Yes, That's Me"].exists)
+        capture(app, "connect-not-listed")
+    }
+
+    @MainActor func testLargeTextKeepsJoiningUsable() {
+        let app = launch("-skipSplash", "-demoProfile", "justJoined", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        XCTAssertTrue(app.buttons["Connect to Your League"].waitForExistence(timeout: 5))
+        capture(app, "large-just-joined")
+        switchProfile(app, from: "Kate", to: "Jordan Ellis", shot: "large-profiles")
+        XCTAssertTrue(app.buttons["See Local Leagues"].waitForExistence(timeout: 5))
+        capture(app, "large-looking")
+        app.buttons["See Local Leagues"].tap()
+        allowLocation()
+        capture(app, "large-local-leagues")
+    }
+
+    @MainActor private func switchProfile(_ app: XCUIApplication, from old: String, to name: String, shot: String? = nil) {
+        XCTAssertTrue(profileButton(app, old).waitForExistence(timeout: 5))
+        profileButton(app, old).tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7) // let the drawer finish opening
+        if let shot { capture(app, shot) }
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        let first = name.split(separator: " ")[0]
+        XCTAssertTrue(profileButton(app, String(first)).waitForExistence(timeout: 5))
+    }
+
+    /// The greeting changes with the time of day, so this looks only at the name.
+    @MainActor private func profileButton(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", \(name)! Change demo profile")).firstMatch
+    }
+
+    /// One of the smaller Upcoming cards.
+    @MainActor private func row(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
+    }
+
+    @MainActor private func allowLocation() {
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+    }
+
+    @MainActor func testLoggingInOpensTheApp() {
+        let app = launch("-slowSplash")
+        let logo = app.images["Sandbagger"], submit = app.buttons["Log In"]
+        XCTAssertTrue(logo.waitForExistence(timeout: 5))
+        XCTAssertTrue(submit.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "login")
+        // The logo stays, smaller, above the form.
+        XCTAssertEqual(logo.frame.width, 112, accuracy: 2)
+        XCTAssertEqual(logo.frame.height, 171, accuracy: 2)
+        XCTAssertLessThan(logo.frame.maxY, app.textFields["Username"].frame.minY)
+
+        XCTAssertFalse(submit.isEnabled)
+        app.textFields["Username"].tap()
+        app.textFields["Username"].typeText("Kate\n") // Next moves to the password
+        XCTAssertFalse(submit.isEnabled)
+        app.secureTextFields["Password"].typeText("gol")
+        XCTAssertTrue(submit.isEnabled)
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "login-typing")
+        submit.tap()
+        XCTAssertTrue(app.staticTexts["That username and password don't match. Check them and try again."].waitForExistence(timeout: 5))
+        capture(app, "login-wrong")
+        app.secureTextFields["Password"].typeText("f")
+        submit.tap()
+
+        // Kate's own Home, once the ball has dropped.
+        let home = app.buttons["Connect to Your League"]
+        waitForSplashToEnd(app)
+        XCTAssertTrue(home.exists)
+        XCTAssertFalse(submit.exists)
+
+        // Switching away and back returns straight to the app.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        XCTAssertFalse(submit.waitForExistence(timeout: 3))
+        // iOS sometimes offers to save the password, on top of Home.
+        let notNow = app.buttons["Not Now"]
+        // A tap while it is still sliding in misses, so try again until it is gone.
+        for _ in 0..<3 where notNow.exists {
+            Thread.sleep(forTimeInterval: 1)
+            if notNow.exists { notNow.tap() }
+            _ = notNow.waitForNonExistence(timeout: 2)
+        }
+        XCTAssertTrue(home.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    /// Home opens behind the splash picture, so it exists a few seconds before it can be used.
+    @MainActor private func waitForSplashToEnd(_ app: XCUIApplication) {
+        XCTAssertTrue(app.images["splashLogo"].waitForNonExistence(timeout: 15))
+    }
+
+    @MainActor func testSigningUp() {
+        let app = launch()
+        let change = app.buttons["New here? Sign up"], submit = app.buttons["Sign Up"]
+        XCTAssertTrue(change.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+        change.tap()
+        XCTAssertTrue(submit.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "signup")
+        let username = app.textFields["Username"], confirm = app.secureTextFields["Confirm Password"]
+        username.tap()
+        username.typeText("Tom\n")
+        app.secureTextFields["Password"].typeText("fairway\n")
+        XCTAssertFalse(submit.isEnabled)
+        confirm.typeText("fairwa")
+        XCTAssertTrue(submit.isEnabled)
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "signup-typing")
+        submit.tap()
+        XCTAssertTrue(app.staticTexts["The two passwords don't match. Type them again."].waitForExistence(timeout: 5))
+        confirm.typeText("y")
+        submit.tap()
+        XCTAssertTrue(app.staticTexts["That username is taken. Try another one."].waitForExistence(timeout: 5))
+        capture(app, "signup-taken")
+        username.tap()
+        username.typeText("my\n")
+        submit.tap()
+
+        // A brand new golfer, with nothing to play yet.
+        waitForSplashToEnd(app)
+        XCTAssertTrue(profileButton(app, "Tommy").exists)
+        XCTAssertTrue(app.buttons["See Local Leagues"].waitForExistence(timeout: 5))
+        capture(app, "home-signed-up")
+        app.tabBars.buttons["Settings"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tommy'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["No handicap yet"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testLargeTextKeepsLogInUsable() {
+        let app = launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        let submit = app.buttons["Log In"], username = app.textFields["Username"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-login")
+        username.tap()
+        username.typeText("michael\n")
+        app.secureTextFields["Password"].typeText("golf")
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-login-typing")
+        for _ in 0..<3 where !submit.isHittable { app.swipeUp() }
+        submit.tap()
+        XCTAssertTrue(app.buttons["Start Round, Week 4"].waitForExistence(timeout: 10))
     }
 
     /// Many players use the largest text sizes, so the key buttons must stay reachable.
     @MainActor func testLargeTextKeepsScoringUsable() {
-        let app = launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
-        capture(app, "large-home")
-        app.buttons["Enter only my score"].tap()
+        let app = launch("-skipSplash", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        app.buttons["Start Round, Week 4"].tap()
+        app.buttons["Only Me"].tap()
         let plus = app.buttons["One more stroke for Michael Olivier"]
         XCTAssertTrue(plus.waitForExistence(timeout: 5))
         capture(app, "large-entry")
         XCTAssertTrue(plus.isHittable)
-        XCTAssertTrue(app.buttons["Save and go to hole 2"].isHittable)
+        app.buttons["Go to Hole 2"].tap()
+        XCTAssertTrue(app.buttons["Back to Hole 1"].isHittable)
+        XCTAssertTrue(app.buttons["Go to Hole 3"].isHittable)
+        XCTAssertTrue(plus.isHittable)
+        Thread.sleep(forTimeInterval: 1) // let the button animation settle for the screenshot
+        capture(app, "large-buttons")
+        app.buttons["View Scorecard"].tap()
+        XCTAssertTrue(app.staticTexts["Aces vs. Fairway Finders"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-scorecard")
         app.buttons["Close"].tap()
-        app.tabBars.buttons["Players"].tap()
-        capture(app, "large-players")
+        app.buttons["Back"].tap()
+        app.tabBars.buttons["League"].tap()
+        capture(app, "large-league")
+        app.tabBars.buttons["Settings"].tap()
+        capture(app, "large-settings")
+        openSearch(app)
+        app.searchFields.firstMatch.typeText("s")
+        XCTAssertTrue(app.staticTexts["Suggestions"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-search")
+    }
+
+    @MainActor func testLargeTextKeepsCoursePickerUsable() {
+        let app = launch("-skipSplash", "-casualPlay", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        openPlay(app)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' mi'")).firstMatch.waitForExistence(timeout: 10))
+        capture(app, "large-drawer")
+        app.buttons["Close"].tap()
+        capture(app, "large-play")
     }
 
     @MainActor private func launch(_ extra: String...) -> XCUIApplication {
+        // Set before the app starts, or it can still see the simulator's previous location.
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 39.7392, longitude: -104.9903))
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"] + extra
         app.launch()
         return app
+    }
+
+    @MainActor private func add(_ name: String, to app: XCUIApplication) {
+        let field = app.textFields["Add a friend's name"]
+        if !field.isHittable { app.swipeUp() }
+        field.tap()
+        field.typeText("\(name)\n")
+        XCTAssertTrue(app.buttons["Remove \(name)"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testPlayingAloneSkipsFriendsAndGames() {
+        let app = launch("-skipSplash", "-casualPlay")
+        openPlay(app)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Oakmont Valley GC'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start Round"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["Add a friend's name"].exists)
+        XCTAssertFalse(app.buttons["Other Games"].exists)
+        capture(app, "alone-setup")
+        app.buttons["Start Round"].tap()
+        XCTAssertTrue(app.buttons["One more stroke for Michael Olivier"].waitForExistence(timeout: 5))
+    }
+
+    /// Opens the course drawer from Play, answering the location question if iOS asks.
+    @MainActor private func openPlay(_ app: XCUIApplication) {
+        app.tabBars.buttons["Play"].tap()
+        XCTAssertTrue(app.buttons["On Your Own, Just keep my score"].waitForExistence(timeout: 5))
+        capture(app, "play")
+        app.buttons["On Your Own, Just keep my score"].tap()
+        XCTAssertTrue(app.staticTexts["Select Course"].waitForExistence(timeout: 5))
+        allowLocation()
+    }
+
+    @MainActor private func openSearch(_ app: XCUIApplication) {
+        app.tabBars.buttons["Search"].tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+        app.searchFields.firstMatch.tap()
     }
 
     @MainActor private func capture(_ app: XCUIApplication, _ name: String) {

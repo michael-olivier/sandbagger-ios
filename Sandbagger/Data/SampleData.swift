@@ -2,8 +2,24 @@ import Foundation
 
 /// Made-up league used until there is a real backend.
 enum SampleData {
-    static let currentUserID = "p0"
+    /// The league everyone in the sample data plays in.
+    static let league = League(
+        id: "oakmont", name: "Oakmont Valley League", director: "Pat Morgan", course: course,
+        schedule: "Weekly", format: "9 holes, match play, two-player teams", openSpots: 0)
+    static let leagueCode = "GOLF26"
 
+    /// Made-up leagues for golfers who are looking for one.
+    static let localLeagues: [League] = [
+        ("Lakewood Nine and Dine", "Chris Dunn", 1, "Tuesdays, 5:30 PM", "9 holes, two-player teams", 4),
+        ("Aurora After Work", "Sam Ortiz", 2, "Wednesdays, 5:00 PM", "9 holes, play your own score", 6),
+        ("Foothills Early Birds", "Lee Harmon", 3, "Fridays, 7:30 AM", "18 holes, ages 55 and up", 2),
+        ("Prairie Wind New Golfers", "Robin Vance", 4, "Mondays, 6:00 PM", "9 holes, beginners welcome", 8),
+        ("Boulder Bend Scramble", "Alex Kim", 5, "Thursdays, 5:15 PM", "9 holes, four-player teams", 1),
+    ].map {
+        League(id: $0.0, name: $0.0, director: $0.1, course: courses[$0.2], schedule: $0.3, format: $0.4, openSpots: $0.5)
+    }
+
+    /// The A player is listed first, then the B player.
     private static let roster: [(team: String, players: [String])] = [
         ("Aces", ["Michael Olivier", "Sarah Chen"]),
         ("Birdie Hunters", ["Tom Bradley", "Anna Reyes"]),
@@ -17,22 +33,53 @@ enum SampleData {
 
     static let handicapIndexes = [
         4.1, 12.4, 8.1, 15.2, 6.8, 18.3, 11.0, 22.5, 9.4, 14.0, 16.7, 25.1, 7.7, 19.6, 13.2, 28.4,
+        20.3, 17.5, // golfers outside the league
     ]
 
     static let players: [Player] = roster.flatMap(\.players).enumerated().map {
-        Player(id: "p\($0.offset)", name: $0.element, ghinNumber: "101270\(10 + $0.offset)")
+        // In this made-up league, every B player plays women's par.
+        Player(id: "p\($0.offset)", name: $0.element, ghinNumber: "101270\(10 + $0.offset)",
+               chosenTees: $0.offset % 2 == 1 ? .womens : .mens)
     }
+
+    /// Golfers who are not in the league.
+    static let outsiders = [
+        Player(id: "p16", name: "Walt Hayes", ghinNumber: "10127026"),
+        Player(id: "p17", name: "Jordan Ellis", ghinNumber: "10127027"),
+    ]
+    static let everyone = players + outsiders
 
     static let teams: [Team] = roster.enumerated().map {
         Team(id: "t\($0.offset)", name: $0.element.team,
              playerIDs: ["p\($0.offset * 2)", "p\($0.offset * 2 + 1)"])
     }
 
-    static let course = Course(
-        name: "Oakmont Valley GC", tee: "Blue", rating: 71.2, slope: 132,
-        holes: [4, 5, 4, 3, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4].enumerated().map {
-            Hole(number: $0.offset + 1, par: $0.element)
-        })
+    static let course = courses[0]
+
+    /// Made-up courses placed in real Colorado cities, so distances behave realistically.
+    static let courses: [Course] = [
+        ("Oakmont Valley GC", "Denver", 39.7190, -104.9560, 71.2, 132),
+        ("Pinehurst Links", "Lakewood", 39.7047, -105.0814, 70.4, 128),
+        ("Cottonwood Creek GC", "Aurora", 39.7294, -104.8319, 69.8, 124),
+        ("Foothills Ridge GC", "Golden", 39.7555, -105.2211, 71.9, 135),
+        ("Prairie Wind GC", "Broomfield", 39.9205, -105.0867, 70.1, 121),
+        ("Boulder Bend GC", "Boulder", 40.0150, -105.2705, 70.8, 127),
+        ("Longs View GC", "Longmont", 40.1672, -105.1019, 69.5, 119),
+        ("Timber Hollow GC", "Castle Rock", 39.3722, -104.8561, 72.0, 136),
+        ("Poudre River GC", "Fort Collins", 40.5853, -105.0844, 70.6, 125),
+        ("Pikes Shadow GC", "Colorado Springs", 38.8339, -104.8214, 71.4, 130),
+    ].map {
+        Course(name: $0.0, city: $0.1, state: "CO", latitude: $0.2, longitude: $0.3,
+               tee: "Blue", rating: $0.4, slope: $0.5, holes: holes)
+    }
+
+    /// As on most courses, the odd stroke indexes are on the front nine and the even ones on the back.
+    private static let strokeIndexes = [7, 3, 11, 15, 1, 9, 17, 5, 13, 8, 16, 2, 10, 4, 18, 6, 12, 14]
+    private static let womensPars = [4, 4, 4, 3, 4, 4, 3, 4, 4, 4, 3, 5, 4, 4, 3, 4, 4, 4]
+    private static let holes = [4, 5, 4, 3, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4].enumerated().map {
+        Hole(number: $0.offset + 1, par: $0.element, strokeIndex: strokeIndexes[$0.offset],
+             womensPar: womensPars[$0.offset], womensStrokeIndex: strokeIndexes[$0.offset])
+    }
 
     /// Weeks 1 to 3 are finished. Week 4 is the one to score.
     static let leagueWeeks: [Event] = [
@@ -44,33 +91,52 @@ enum SampleData {
         let week = offset + 1
         return Event(
             id: "week\(week)", name: "Week \(week)", kind: .league(week: week),
-            date: day((week - 4) * 7), course: course, holeCount: 9,
+            date: day((week - 4) * 7, hour: 16, minute: 10), course: course, holeCount: 9,
             playerIDs: players.map(\.id),
             matchups: pairs.map { Matchup(id: "w\(week)-\($0.0)-\($0.1)", home: teams[$0.0], away: teams[$0.1]) })
     }
 
+    /// Matches still to come. Kept apart from `leagueWeeks`, which count toward the standings.
+    static let comingWeeks: [Event] = [
+        ([(0, 5), (1, 4), (2, 7), (3, 6)], true, "Closest to the Pin on 11 & 15"),
+        ([(0, 6), (1, 7), (2, 4), (3, 5)], false, "Longest Drive on 8"),
+        ([(0, 7), (1, 6), (2, 5), (3, 4)], true, "Fewest Putts"),
+    ].enumerated().map { offset, plan in
+        let (pairs, isBackNine, sideGame) = plan
+        let week = leagueWeeks.count + offset + 1
+        return Event(
+            id: "week\(week)", name: "Week \(week)", kind: .league(week: week),
+            date: day((week - 4) * 7, hour: 16, minute: 10), course: course, holeCount: 9,
+            playerIDs: players.map(\.id),
+            matchups: pairs.map { Matchup(id: "w\(week)-\($0.0)-\($0.1)", home: teams[$0.0], away: teams[$0.1]) },
+            isBackNine: isBackNine, sideGame: sideGame)
+    }
+
     static let tournament = Event(
         id: "classic", name: "Sandbagger Classic", kind: .tournament,
-        date: day(0), course: course, holeCount: 18, playerIDs: players.map(\.id))
+        date: day(0, hour: 17, minute: 30), course: course, holeCount: 18,
+        // Tom and Kate play only in the league. Walt plays only in this.
+        playerIDs: players.map(\.id).filter { !["p2", "p7"].contains($0) } + ["p16"])
 
     static let events = leagueWeeks + [tournament]
 
-    /// Everyone's finished cards, except the ones left for you to enter.
-    static let submittedCards: [Scorecard] = events.flatMap { event in
-        event.playerIDs.filter { !isOpen(event, $0) }.map { card(event, $0) }
-    }
+    /// A finished card for every golfer in every event. See `isOpen` for the ones left to enter.
+    static let finishedCards: [String: Scorecard] = Dictionary(uniqueKeysWithValues: events.flatMap { event in
+        event.playerIDs.map { ("\(event.id)/\($0)", card(event, $0)) }
+    })
 
-    /// Week 4: your match is open and one other match is missing a card.
-    private static func isOpen(_ event: Event, _ playerID: String) -> Bool {
+    /// Cards this golfer still has to enter: their own match this week, and their own tournament score.
+    /// One other league match is always missing Kelly's card.
+    static func isOpen(_ event: Event, _ playerID: String, for userID: String) -> Bool {
         switch event.id {
-        case "week4": ["p0", "p1", "p8", "p9", "p11"].contains(playerID)
-        case "classic": playerID == currentUserID
+        case "week4": playerID == "p11" || event.matchup(for: userID)?.playerIDs.contains(playerID) == true
+        case "classic": playerID == userID
         default: false
         }
     }
 
     private static func card(_ event: Event, _ playerID: String) -> Scorecard {
-        let seat = players.firstIndex { $0.id == playerID } ?? 0
+        let seat = everyone.firstIndex { $0.id == playerID } ?? 0
         let eventNumber = events.firstIndex(of: event) ?? 0
         // A small repeatable number generator, so sample scores never change between launches.
         var state = UInt64(seat * 31 + eventNumber * 101 + 7)
@@ -80,7 +146,7 @@ enum SampleData {
         }
         let handicap = Scoring.courseHandicap(
             index: handicapIndexes[seat], course: event.course, holeCount: event.holeCount)
-        var strokes = event.holes.map(\.par)
+        var strokes = event.holes(for: everyone[seat]).map(\.par)
         for _ in 0..<max(0, handicap + next(7) - 2) { strokes[next(strokes.count)] += 1 }
 
         var card = Scorecard(eventID: event.id, playerID: playerID, holeCount: event.holeCount)
@@ -89,7 +155,9 @@ enum SampleData {
         return card
     }
 
-    private static func day(_ offset: Int) -> Date {
-        Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: .now)) ?? .now
+    private static func day(_ offset: Int, hour: Int, minute: Int) -> Date {
+        let calendar = Calendar.current
+        let day = calendar.date(byAdding: .day, value: offset, to: .now) ?? .now
+        return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
     }
 }

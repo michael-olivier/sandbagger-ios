@@ -3,6 +3,9 @@
 Native SwiftUI golf league app. Read `docs/BRIEF.md` for users, MVP scope and scoring assumptions.
 
 - Users range from 20 to 80 and hold the phone in bright sun. Primary controls are at least 60pt, text is high contrast, and every screen must work at large Dynamic Type sizes.
+- White cards on a #F9F4F8 page, with dark green text and buttons. The app is light mode only.
+- Casual play is hidden, not deleted: see `Sandbagger/Features.swift`. UI tests show it with `-casualPlay`.
+- Log in is fake (`DemoLogin` picks a demo golfer, `PhoneAccounts` keeps sign ups on the phone). UI tests skip it and the splash with `-skipSplash`.
 - Every hole is suggested at par, but counts only once the user saves it.
 - Leaderboards show submitted scorecards only. No live scoring.
 - Keep scoring math in `Sandbagger/Scoring`, free of UI, and covered by tests.

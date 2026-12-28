@@ -1,5 +1,7 @@
+import CoreLocation
 import Foundation
 import Testing
+import UIKit
 @testable import Sandbagger
 
 struct ScoringTests {
@@ -43,22 +45,95 @@ struct ScoringTests {
         #expect(rows.map(\.placeLabel) == ["T1", "T1", "3"])
     }
 
-    @Test func matchPointsAndTies() throws {
+    @Test func higherHandicapGetsStrokesOnTheHardestHoles() {
+        let course = SampleData.course, front = week.holes
+        // 12.1 against 8.3 over nine holes: strokes on the two hardest.
+        let high = Scoring.courseHandicap(index: 12.1, course: course, holeCount: 9)
+        let low = Scoring.courseHandicap(index: 8.3, course: course, holeCount: 9)
+        let strokes = Scoring.strokesReceived(handicap: high, against: low, holes: front)
+        #expect(front.indices.filter { strokes[$0] > 0 }.map { front[$0].number } == [2, 5])
+        #expect(front.filter { [2, 5].contains($0.number) }.map(\.strokeIndex).sorted() == [1, 3])
+        #expect(strokes.reduce(0, +) == 2)
+        #expect(Scoring.strokesReceived(handicap: low, against: high, holes: front).allSatisfy { $0 == 0 })
+
+        // The back nine uses its own hardest holes, and a big gap goes around twice.
+        let back = SampleData.comingWeeks[0].holes
+        let twice = Scoring.strokesReceived(handicap: 11, against: 0, holes: back)
+        #expect(back.indices.filter { twice[$0] == 2 }.map { back[$0].number } == [12, 14])
+        #expect(twice.reduce(0, +) == 11)
+    }
+
+    @Test func everySampleGolferHasAPhoto() {
+        for player in SampleData.everyone { #expect(UIImage(named: "Avatars/\(player.id)") != nil) }
+    }
+
+    @Test func parFollowsTheGolfersTees() {
+        let mens = SampleData.players[0], womens = SampleData.players[1]
+        #expect(week.par(for: mens) == 36 && week.par(for: womens) == 34)
+        #expect(week.holes(for: mens)[1].par == 5 && week.holes(for: womens)[1].par == 4)
+        #expect(Player.guest(named: "Bob").tees == .mens)
+    }
+
+    @Test func everyCourseRanksItsHolesOnce() {
+        for course in SampleData.courses {
+            #expect(course.holes.map(\.strokeIndex).sorted() == Array(1...18))
+            #expect(course.holes.map(\.womensStrokeIndex).sorted() == Array(1...18))
+        }
+    }
+
+    @Test func holeOutcomesCountHandicapStrokes() {
+        let none = [0, 0, 0, 0, 0]
+        #expect(Scoring.holeOutcomes([4, 5, 3, 4, nil], against: [4, 4, 4, nil, 4], myStrokes: none, theirStrokes: none)
+            == [.tied, .lost, .won, .played, .notPlayed])
+        #expect(Scoring.holeOutcomes([4, 5], against: [4, 4], myStrokes: [1, 1], theirStrokes: [0, 0]) == [.won, .tied])
+        #expect(Scoring.holeOutcomes([4, nil], against: nil, myStrokes: [0, 0], theirStrokes: []) == [.played, .notPlayed])
+        #expect(Scoring.leagueMaximum(par: 4) == 8)
+    }
+
+    @Test func aPlayersFaceEachOther() {
         let matchup = week.matchups[0] // p0 v p2, p1 v p3
-        func row(_ id: String, _ net: Int) -> Scoring.LeaderboardRow { .init(playerID: id, gross: net, handicap: 0) }
+        #expect(matchup.opponent(of: "p0") == "p2")
+        #expect(matchup.opponent(of: "p3") == "p1")
+        #expect(matchup.opponent(of: "p9") == nil)
+        #expect(["p0", "p1", "p2", "p3"].map(matchup.seat(of:)) == ["A", "B", "A", "B"])
+        // On every sample team, the A player is the better golfer.
+        for seat in stride(from: 0, to: 16, by: 2) {
+            #expect(SampleData.handicapIndexes[seat] < SampleData.handicapIndexes[seat + 1])
+        }
+    }
 
-        let win = try #require(Scoring.result(
-            for: matchup, leaderboard: [row("p0", 36), row("p1", 40), row("p2", 38), row("p3", 40)]))
-        #expect(win.homePoints == 2) // head-to-head plus team total; the 40-40 tie pays nobody
-        #expect(win.awayPoints == 0)
+    @Test func matchPlayPoints() throws {
+        let matchup = week.matchups[0] // p0 v p2, p1 v p3
+        let even = ["p0": 0.0, "p1": 0, "p2": 0, "p3": 0]
+        let fours = Array(repeating: Int?.some(4), count: 9)
+        // p0 wins two holes and loses one badly, so total strokes are higher but the match is won.
+        let p0: [Int?] = [3, 3, 8, 4, 4, 4, 4, 4, 4]
+        let cards = [card("p0", p0), card("p1", fours), card("p2", fours), card("p3", fours)]
+        let result = try #require(Scoring.result(for: matchup, event: week, cards: cards, indexes: even, holes: { _ in week.holes }))
+        #expect(result.lines.map { [$0.homeScore, $0.awayScore] } == [[2, 1], [0, 0], [2, 1]])
+        #expect(result.homePoints == 2.5) // the match, the team point and half of the tied match
+        #expect(result.awayPoints == 0.5)
 
-        #expect(Scoring.result(for: matchup, leaderboard: [row("p0", 36), row("p1", 40), row("p2", 38)]) == nil)
+        // With strokes for p2 on the two hardest holes, 2 and 5, the same scores lose the match.
+        let helped = try #require(Scoring.result(
+            for: matchup, event: week, cards: cards, indexes: even.merging(["p0": 8.3, "p2": 12.1]) { $1 }, holes: { _ in week.holes }))
+        #expect(helped.lines[0].homeScore == 1 && helped.lines[0].awayScore == 2)
+        #expect(helped.homePoints == 0.5 && helped.awayPoints == 2.5)
+        #expect([0, 0.5, 1, 1.5, 9].map(Scoring.pointsLabel) == ["0", "½", "1", "1½", "9"])
+
+        #expect(Scoring.result(for: matchup, event: week, cards: Array(cards.dropLast()), indexes: even, holes: { _ in week.holes }) == nil)
+
+        // A league that uses net totals scores the same cards the other way.
+        var netWeek = week
+        netWeek.format = .netTotals
+        let net = try #require(Scoring.result(for: matchup, event: netWeek, cards: cards, indexes: even, holes: { _ in week.holes }))
+        #expect(net.homePoints == 0.5 && net.awayPoints == 2.5)
     }
 
     @Test func standingsOrderByPoints() {
         let matchup = week.matchups[0]
         let result = Scoring.MatchResult(lines: [
-            .init(homePlayerID: "p0", awayPlayerID: "p2", homeNet: 40, awayNet: 36),
+            .init(homePlayerID: "p0", awayPlayerID: "p2", homeScore: 40, awayScore: 36, format: .netTotals),
         ])
         let table = Scoring.standings(teams: [matchup.home, matchup.away], results: [(matchup, result)])
         #expect(table.map(\.team.id) == [matchup.away.id, matchup.home.id])
@@ -66,8 +141,74 @@ struct ScoringTests {
     }
 }
 
+struct GameTests {
+    private func available(players: Int, holes: Int = 18) -> [Game] {
+        Game.allCases.filter { $0.unavailableReason(players: players, holes: holes) == nil }
+    }
+
+    @Test func gamesDependOnGroupSizeAndHoles() {
+        #expect(available(players: 2) == [.strokePlay, .matchPlay, .skins, .bingoBangoBongo])
+        #expect(available(players: 3) == [.strokePlay, .skins, .bingoBangoBongo])
+        #expect(available(players: 4) == Game.allCases)
+        #expect(available(players: 4, holes: 9) == Game.allCases.filter { $0 != .sixSixSix })
+    }
+
+    @Test func reasonsAreInPlainWords() {
+        #expect(Game.wolf.unavailableReason(players: 3, holes: 18) == "Needs 4 players")
+        #expect(Game.matchPlay.unavailableReason(players: 3, holes: 18) == "Needs 2 or 4 players")
+        #expect(Game.skins.unavailableReason(players: 1, holes: 18) == "Needs at least 2 players")
+        #expect(Game.sixSixSix.unavailableReason(players: 4, holes: 9) == "Needs 18 holes")
+    }
+
+    @Test func roundsSavedBeforeGamesExistedStillOpen() throws {
+        let old = #"{"id":"casual-1","date":0,"courseName":"Oakmont Valley GC","holeCount":9,"players":[]}"#
+        #expect(try JSONDecoder().decode(CasualRound.self, from: Data(old.utf8)).game == nil)
+    }
+}
+
+struct CourseFinderTests {
+    let denver = CLLocation(latitude: 39.7392, longitude: -104.9903)
+
+    @Test func nearestCoursesComeFirst() {
+        let names = CourseFinder.sorted(SampleData.courses, from: denver).map(\.city)
+        #expect(names.prefix(3) == ["Denver", "Lakewood", "Aurora"])
+        #expect(names.last == "Colorado Springs")
+        // Without a location, fall back to alphabetical.
+        #expect(CourseFinder.sorted(SampleData.courses, from: nil).first?.name == "Boulder Bend GC")
+    }
+
+    @Test func distancesReadNaturally() {
+        #expect(CourseFinder.distanceLabel(2.14) == "2.1 mi")
+        #expect(CourseFinder.distanceLabel(9.97) == "10 mi")
+        #expect(CourseFinder.distanceLabel(58.6) == "59 mi")
+        // One degree of latitude is about 69 miles.
+        let north = CLLocation(latitude: SampleData.course.latitude + 1, longitude: SampleData.course.longitude)
+        #expect(abs(CourseFinder.miles(to: SampleData.course, from: north) - 69) < 0.5)
+    }
+
+    @Test func searchMatchesNameOrCity() {
+        #expect(CourseFinder.search("oakmont", in: SampleData.courses, from: nil).map(\.name) == ["Oakmont Valley GC"])
+        #expect(CourseFinder.search("golden", in: SampleData.courses, from: nil).map(\.name) == ["Foothills Ridge GC"])
+        #expect(CourseFinder.search("zzz", in: SampleData.courses, from: nil).isEmpty)
+    }
+}
+
 @MainActor
 struct LeagueStoreTests {
+    @Test func favoritesAndRecentsAreRemembered() throws {
+        let file = temporaryFile()
+        let store = LeagueStore(fileURL: file)
+        store.toggleFavorite(SampleData.courses[2])
+        for index in [0, 1, 0] {
+            _ = store.startCasualRound(course: SampleData.courses[index], holeCount: 9, players: [store.player("p0")])
+        }
+        let reopened = LeagueStore(fileURL: file)
+        #expect(reopened.favoriteCourses == [SampleData.courses[2].name])
+        #expect(reopened.recentCourses == [SampleData.courses[0], SampleData.courses[1]])
+        reopened.toggleFavorite(SampleData.courses[2])
+        #expect(reopened.favoriteCourses.isEmpty)
+    }
+
     private func temporaryFile() -> URL {
         .temporaryDirectory.appending(path: "\(UUID().uuidString)/scorecards.json")
     }
@@ -98,6 +239,126 @@ struct LeagueStoreTests {
         #expect(reopened.saveError == nil)
     }
 
+    @Test func statusFollowsARoundFromReadyToDone() {
+        let store = LeagueStore(fileURL: temporaryFile())
+        let event = store.tournament
+        #expect(store.status(of: event) == .ready(playerIDs: ["p0"]))
+
+        let session = ScoringSession(event: event, playerIDs: ["p0"])
+        store.saveHole(0, strokes: ["p0": 4], event: event)
+        #expect(store.status(of: event) == .underway(session, nextHole: 2))
+        for hole in 1..<18 { store.saveHole(hole, strokes: ["p0": 4], event: event) }
+        #expect(store.status(of: event) == .underway(session, nextHole: nil))
+        store.submit(event: event, playerIDs: ["p0"])
+        #expect(store.status(of: event) == .done)
+    }
+
+    @Test func casualRoundWithGuestIsSavedAndStaysOutOfLeagueResults() throws {
+        let file = temporaryFile()
+        let store = LeagueStore(fileURL: file)
+        let standings = store.standings
+        let guest = Player.guest(named: "Bob")
+        let session = try #require(store.startCasualRound(
+            course: SampleData.courses[1], holeCount: 9, players: [store.player("p0"), guest], game: .skins))
+        store.saveHole(0, strokes: ["p0": 5, guest.id: 4], event: session.event)
+
+        let reopened = LeagueStore(fileURL: file)
+        let round = try #require(reopened.unfinishedCasualRound)
+        #expect(reopened.status(of: round) == .underway(session, nextHole: 2))
+        #expect(reopened.player(guest.id).name == "Bob")
+        #expect(round.game == .skins)
+        for hole in 1..<9 { reopened.saveHole(hole, strokes: ["p0": 4, guest.id: 4], event: round) }
+        reopened.submit(event: round, playerIDs: round.playerIDs)
+
+        #expect(reopened.unfinishedCasualRound == nil)
+        #expect(reopened.leaderboard(round, by: .gross).map(\.playerID) == [guest.id, "p0"])
+        #expect(reopened.standings == standings)
+    }
+
+    @Test func deletingACasualRoundRemovesIt() throws {
+        let file = temporaryFile()
+        let store = LeagueStore(fileURL: file)
+        let session = try #require(store.startCasualRound(
+            course: SampleData.course, holeCount: 9, players: [store.player("p0")]))
+        store.deleteCasualRound(session.event)
+        #expect(store.unfinishedCasualRound == nil)
+        #expect(LeagueStore(fileURL: file).unfinishedCasualRound == nil)
+    }
+
+    @Test func eachProfileSeesOnlyWhatTheyPlayIn() {
+        func seen(_ profile: DemoProfile) -> [String] {
+            let store = LeagueStore(profile: profile, fileURL: temporaryFile())
+            return [store.myWeek, store.myTournament].compactMap { $0?.id }
+        }
+        #expect(seen(.leagueAndTournament) == ["week4", "classic"])
+        #expect(seen(.leagueOnly) == ["week4"])
+        #expect(seen(.justJoined).isEmpty)
+        #expect(seen(.tournamentOnly) == ["classic"])
+        #expect(seen(.looking).isEmpty)
+    }
+
+    @Test func everyProfileStartsWithTheirOwnCardsToEnter() throws {
+        for profile in DemoProfile.demos {
+            let store = LeagueStore(profile: profile, fileURL: temporaryFile())
+            for event in [store.myWeek, store.myTournament].compactMap({ $0 }) {
+                guard case .ready(let open) = store.status(of: event) else { Issue.record("\(profile) is not ready"); continue }
+                #expect(open.contains(profile.playerID))
+                #expect(open.count == (event.kind == .tournament ? 1 : 4))
+                #expect(!store.leaderboard(event).contains { $0.playerID == profile.playerID })
+            }
+        }
+    }
+
+    @Test func connectingToTheLeagueIsRemembered() {
+        let file = temporaryFile()
+        let store = LeagueStore(profile: .justJoined, fileURL: file)
+        #expect(store.isNew && store.players.isEmpty)
+        store.connectToLeague()
+        let reopened = LeagueStore(profile: .justJoined, fileURL: file)
+        #expect(reopened.isInLeague && !reopened.isNew)
+        #expect(reopened.players.count == 16)
+        reopened.deleteSavedData()
+        #expect(LeagueStore(profile: .justJoined, fileURL: file).isNew)
+    }
+
+    @Test func onlyGolfersOnTheListCanConnect() {
+        let store = LeagueStore(profile: .looking, fileURL: temporaryFile())
+        store.connectToLeague()
+        #expect(!store.isInLeague)
+        store.toggleRequest(SampleData.localLeagues[0])
+        #expect(store.requestedLeagues == [SampleData.localLeagues[0]])
+        store.toggleRequest(SampleData.localLeagues[0])
+        #expect(store.requestedLeagues.isEmpty)
+    }
+
+    @Test func logInFindsTheRightGolfer() {
+        #expect(DemoLogin.profile(username: "michael", password: "golf") == .leagueAndTournament)
+        #expect(DemoLogin.profile(username: " Kate ", password: "golf") == .justJoined)
+        #expect(DemoLogin.profile(username: "kate", password: "wrong") == nil)
+        #expect(DemoLogin.profile(username: "nobody", password: "golf") == nil)
+        #expect(DemoLogin.profile(username: "", password: "golf") == nil)
+        #expect(Set(DemoLogin.usernames).count == DemoProfile.demos.count)
+    }
+
+    @Test func signingUpMakesAnAccountThatCanLogIn() {
+        var accounts = PhoneAccounts(isTemporary: true)
+        let isCreated = accounts.create("Pat", "secret")
+        let isTakenAgain = accounts.create("PAT", "other")
+        #expect(isCreated && !isTakenAgain) // taken, whatever the capitals
+        #expect(accounts.logIn("pat", "secret") == "Pat")
+        #expect(accounts.logIn("pat", "Secret") == nil)
+
+        let store = LeagueStore(profile: .signedUp, name: "Pat", fileURL: temporaryFile())
+        #expect(store.me.name == "Pat" && store.isNew && !store.isOnRoster)
+        #expect(store.handicaps[store.currentUserID] == nil)
+    }
+
+    @Test func leagueCodesForgiveTyping() {
+        #expect(LeagueCode.matches(" golf-26 ", "GOLF26"))
+        #expect(!LeagueCode.matches("GOLF27", "GOLF26"))
+        #expect(!LeagueCode.matches("", "GOLF26"))
+    }
+
     @Test func submittingTheWholeMatchUpdatesStandings() {
         let store = LeagueStore(fileURL: temporaryFile())
         let week = store.currentWeek
@@ -112,5 +373,43 @@ struct LeagueStoreTests {
         }
         store.submit(event: week, playerIDs: group)
         #expect(played(store) == 4)
+    }
+
+    @Test func greetingFollowsTheClock() {
+        func text(_ hour: Int) -> String {
+            Greeting.text(at: Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: .now)!)
+        }
+        #expect([0, 5, 11, 12, 16, 17, 23].map(text) == [
+            "Good Evening", "Good Morning", "Good Morning", "Good Afternoon", "Good Afternoon", "Good Evening", "Good Evening",
+        ])
+    }
+
+    @Test func upcomingListsUnfinishedEventsNearestFirst() {
+        let store = LeagueStore(fileURL: temporaryFile())
+        #expect(store.upcoming.map(\.id) == ["week4", "classic", "week5", "week6", "week7"])
+        #expect(store.nextRound?.id == "week4")
+        #expect(store.upcoming.map(\.isOpenForScoring) == [true, true, false, false, false])
+
+        // Starting the tournament moves it to the top. Finishing it takes it off and makes it the last round.
+        store.saveHole(0, strokes: ["p0": 5], event: store.tournament)
+        #expect(store.upcoming.first?.id == "classic")
+        for hole in 1..<18 { store.saveHole(hole, strokes: ["p0": 5], event: store.tournament) }
+        store.submit(event: store.tournament, playerIDs: ["p0"])
+        #expect(store.upcoming.map(\.id) == ["week4", "week5", "week6", "week7"])
+        #expect(store.lastRound?.score == 90)
+
+        #expect(LeagueStore(profile: .tournamentOnly, fileURL: temporaryFile()).upcoming.map(\.id) == ["classic"])
+        let looking = LeagueStore(profile: .looking, fileURL: temporaryFile())
+        #expect(looking.upcoming.isEmpty && looking.nextRound == nil)
+        let new = LeagueStore(profile: .signedUp, name: "Pat", fileURL: temporaryFile())
+        #expect(new.upcoming.isEmpty && new.lastRound == nil)
+    }
+
+    @Test func comingWeeksAreRealMatchesAndNeverCountInStandings() {
+        let pairs = (SampleData.leagueWeeks + SampleData.comingWeeks).flatMap(\.matchups).map { Set([$0.home.id, $0.away.id]) }
+        #expect(Set(pairs).count == pairs.count) // nobody meets twice
+        #expect(SampleData.comingWeeks[0].holes.map(\.number) == Array(10...18))
+        let store = LeagueStore(fileURL: temporaryFile())
+        #expect(store.weeks.map(\.id) == ["week1", "week2", "week3", "week4"])
     }
 }

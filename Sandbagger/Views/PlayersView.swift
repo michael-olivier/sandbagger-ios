@@ -1,28 +1,30 @@
 import SwiftUI
 
-struct PlayersView: View {
-    @Environment(LeagueStore.self) private var store
+/// Handicaps and how often each golfer plays, open to everyone.
+struct PlayerList: View {
+    let players: [Player]
     @State private var search = ""
 
-    private var players: [Player] {
-        store.players
-            .filter { search.isEmpty || $0.name.localizedStandardContains(search) }
-            .sorted { $0.name < $1.name }
+    var body: some View {
+        SampleDataNote()
+        TextField("Find a player", text: $search, prompt: Text("Find a player").foregroundStyle(.softText))
+            .font(.title3)
+            .autocorrectionDisabled()
+            .card()
+        PlayerRows(players: players.filter { search.isEmpty || $0.name.localizedStandardContains(search) })
     }
+}
+
+/// Golfers in alphabetical order. Tapping one opens their handicap page.
+struct PlayerRows: View {
+    let players: [Player]
+    @Environment(LeagueStore.self) private var store
 
     var body: some View {
-        NavigationStack {
-            Page {
-                SampleDataNote()
-                ForEach(players) { player in
-                    NavigationLink(value: player) { row(player) }.buttonStyle(.plain)
-                }
-                if players.isEmpty { Text("No player with that name.").font(.title3) }
-            }
-            .navigationTitle("Players")
-            .searchable(text: $search, prompt: "Find a player")
-            .navigationDestination(for: Player.self) { PlayerDetailView(player: $0) }
+        ForEach(players.sorted { $0.name < $1.name }) { player in
+            NavigationLink(value: player) { row(player) }.buttonStyle(.plain)
         }
+        if players.isEmpty { Text("No player with that name.").font(.title3) }
     }
 
     @ViewBuilder private func row(_ player: Player) -> some View {
@@ -30,7 +32,7 @@ struct PlayersView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(player.name).font(.title3.bold())
-                    Text("\(record.roundsThisYear) rounds this year").font(.body).foregroundStyle(Color.softText)
+                    Text("\(record.roundsThisYear) rounds this year").font(.body).foregroundStyle(.softText)
                 }
                 Spacer()
                 VStack {
@@ -52,7 +54,7 @@ struct PlayerDetailView: View {
     var body: some View {
         Page {
             if let record = store.handicaps[player.id] {
-                Text(store.team(for: player.id)?.name ?? "No team").font(.title3)
+                Text(store.team(for: player.id)?.name ?? "Not in a league").font(.title3)
                 VStack(alignment: .leading, spacing: 12) {
                     fact("Handicap", record.index.formatted(.number.precision(.fractionLength(1))))
                     Divider()
@@ -75,6 +77,9 @@ struct PlayerDetailView: View {
                     .accessibilityElement(children: .combine)
                 }
                 SampleDataNote()
+            } else {
+                Text("No handicap yet").font(.title2.bold())
+                Text("Your handicap and recent rounds will show here.").font(.title3)
             }
         }
         .navigationTitle(player.name)
@@ -93,6 +98,6 @@ struct SampleDataNote: View {
     var body: some View {
         Label("Sample handicaps, not from GHIN", systemImage: "info.circle.fill")
             .font(.callout.weight(.semibold))
-            .foregroundStyle(Color.softText)
+            .foregroundStyle(.softText)
     }
 }

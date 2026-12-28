@@ -5,10 +5,10 @@
 ## Who it's for
 1. **League players** with a weekly schedule set by a league director or course. Comfort with technology varies widely.
 2. **Tournament players** who may rarely play or keep score.
-3. **Everyday golfers** who want one app for their own rounds and rounds with friends.
+3. **Everyday golfers** who want one app for their own rounds and rounds with friends. (Hidden for now: the prototype covers league and tournament play only.)
 
 ## What must be better than Golf Genius
-- Finding things: standings, results and rules are each one tap from anywhere.
+- Finding things: four fixed tabs (Home, League, Tournaments, Settings) and a separate Search button. Home greets you, shows your handicap, last round and next round, then what is coming up: the nearest event with one button to start, resume or read about it, and smaller cards for the rest. Scores open on the day of the round. League and Tournaments each hold their own results and rules. Search opens over the current page and suggests players, teams and tournaments as you type.
 - Plain language: every score and point can be explained in a sentence.
 - Suggested scoring: every hole starts at par, then tap up or down.
 - Built for outdoors: high contrast, very large buttons, readable in bright or low sun.
@@ -22,9 +22,14 @@
 | Tournament leaderboard | Starter version |
 | Player handicaps, rounds played, recent scores | Starter version, fake data |
 | League and tournament rules | Placeholder text |
-| Personal rounds with friends | Not started |
-| Side games (skins, closest to the pin) | Not started |
+| Casual rounds, alone or with friends | Built, then hidden for now: course drawer (nearby, recent, favorites, search) with sample Colorado courses, gross scores, saved on one phone |
+| Games with friends (Match Play, Wolf, Skins, Bingo Bango Bongo, Six-Six-Six) | Hidden for now. Can be chosen, limited by group size. Results are not worked out yet |
 | Sending scores to GHIN | Not started, will be faked first |
+| Tournament entry (director adds players, or a join code) | Not started, needs a backend |
+| Demo profiles (tap the greeting or avatar on Home): league and tournament, league only, just joined, tournament only, looking for a league | Built for showing the prototype. Turn off with `Features.demoProfiles` |
+| Connecting to a league with a code from the director | Works with one sample code, nothing is sent |
+| Finding and asking to join local leagues | Made-up leagues, nothing is sent |
+| Log in and sign up (below the logo, each time the app starts) | Works with sample golfers and accounts kept on one phone, no server |
 | Accounts and shared data between phones | Not started, needs a backend |
 
 ## Later
@@ -32,9 +37,12 @@ Live scoring, Android, a player website, an admin website for directors, real GH
 
 ## Rules the starter app assumes (please confirm)
 Carried over from the `golf-league-app` web prototype:
-- League night is 9 holes, two-player teams, net stroke play.
-- Three points per match: one for each head-to-head, one for the lower team net total.
-- **A tie awards no point to either side.** Many leagues award half a point each.
+- Every league and tournament sets its own format. The main example is match play over 9 holes with two-player teams. Net stroke play also works (`LeagueFormat`).
+- Each team has an A player and a B player. A plays A, B plays B.
+- The higher handicap gets strokes: the difference between the two 9-hole handicaps, one per hole, starting at the hardest hole being played by the course's stroke index. A 12.1 against an 8.3 gets 2.
+- Each golfer plays men's or women's par and hole handicaps (`Tees`). In the sample league the B players play women's. Handicaps still use one course rating for everyone; real ones differ by tees.
+- Three points per match: one for each golfer who wins more holes than their opponent, one for the team that wins more holes in all. (Confirmed.)
+- A tie gives each side half a point. (Confirmed.)
 - The 9-hole handicap is half the 18-hole course handicap, rounded. Official calculations use separate 9-hole ratings.
 
-Match play, used in some prototype weeks, is not built yet.
+League scoring opens inside the League tab. Dots show who won each hole, handicap strokes included. The highest score on a league hole is double par.

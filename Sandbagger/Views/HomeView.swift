@@ -1,89 +1,97 @@
 import SwiftUI
 
+/// Says hello, shows how the golfer is doing, and leads to what they play next.
 struct HomeView: View {
+    let onScoreLeague: (Event) -> Void
+
     @Environment(LeagueStore.self) private var store
-    @State private var session: ScoringSession?
+    @Environment(DemoSession.self) private var session
+    /// Read so the greeting and dates refresh when the app is opened again later.
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var start: ScoringStart?
+    @State private var isSwitching = false
+    /// Runs once the profile drawer has closed.
+    @State private var afterSwitching: (() -> Void)?
 
     var body: some View {
+        let events = store.upcoming
+        let _ = scenePhase
         NavigationStack {
             Page {
-                header
+                WelcomeHeader { isSwitching = true }
                 if let error = store.saveError {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.headline).card()
                 }
-                leagueCard
-                tournamentCard
-                standingCard
+                StatCards()
+                if let next = events.first {
+                    upcomingHeading
+                    NextEventCard(event: next) { play(next) }
+                    ForEach(events.dropFirst().prefix(3)) { EventRow(event: $0) }
+                }
+                if store.isNew { JoinLeagueCards() }
+                if Features.casualPlay, store.unfinishedCasualRound == nil { casualCard }
             }
             .toolbar(.hidden, for: .navigationBar)
-        }
-        .fullScreenCover(item: $session) { ScoreEntryView(session: $0) }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image("Logo").resizable().scaledToFit().frame(height: 40)
-                .accessibilityLabel("Sandbagger")
-            Text("Hi, \(store.player(store.currentUserID).firstName)").font(.title.bold())
-        }
-        .foregroundStyle(.white)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.brandDark, in: .rect(cornerRadius: 16))
-    }
-
-    @ViewBuilder private var leagueCard: some View {
-        let week = store.currentWeek
-        if let matchup = week.matchup(for: store.currentUserID) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("League: \(week.name)").font(.headline).foregroundStyle(Color.softText)
-                Text("\(matchup.home.name) vs \(matchup.away.name)").font(.title2.bold())
-                EventFacts(event: week)
-                let open = matchup.playerIDs.filter { !store.card(event: week, playerID: $0).isSubmitted }
-                if open.isEmpty {
-                    Label("All scores are in", systemImage: "checkmark.circle.fill").font(.headline)
-                } else {
-                    Button("Enter scores for my group") {
-                        session = ScoringSession(event: week, playerIDs: open)
-                    }
-                    .buttonStyle(BigButtonStyle())
-                    if open.contains(store.currentUserID), open.count > 1 {
-                        Button("Enter only my score") {
-                            session = ScoringSession(event: week, playerIDs: [store.currentUserID])
-                        }
-                        .buttonStyle(BigButtonStyle(isPrimary: false))
-                    }
-                }
+            .navigationDestination(for: UpcomingView.Link.self) { _ in UpcomingView() }
+            .navigationDestination(for: Event.self) { event in
+                EventDetailView(event: event) { play(event) }
             }
-            .card()
+        }
+        .scoringCover($start)
+        .sheet(isPresented: $isSwitching) { afterSwitching?() } content: {
+            DemoProfilesView {
+                let picked = $0
+                afterSwitching = { session.change(to: picked) }
+                isSwitching = false
+            } onStartOver: {
+                afterSwitching = { session.startOver() }
+                isSwitching = false
+            }
         }
     }
 
-    private var tournamentCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Tournament").font(.headline).foregroundStyle(Color.softText)
-            Text(store.tournament.name).font(.title2.bold())
-            EventFacts(event: store.tournament)
-            if store.card(event: store.tournament, playerID: store.currentUserID).isSubmitted {
-                Label("Your score is in", systemImage: "checkmark.circle.fill").font(.headline)
-            } else {
-                Button("Enter my score") {
-                    session = ScoringSession(event: store.tournament, playerIDs: [store.currentUserID])
-                }
-                .buttonStyle(BigButtonStyle())
+    private func play(_ event: Event) {
+        if case .league = event.kind { onScoreLeague(event) } else { start = .event(event) }
+    }
+
+    private var upcomingHeading: some View {
+        HStack {
+            Text("Upcoming").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Spacer()
+            NavigationLink(value: UpcomingView.Link()) {
+                Text("View All").font(.body).foregroundStyle(.softText)
+                    .frame(minHeight: 48).padding(.leading, 24).contentShape(.rect)
             }
+            .buttonStyle(.plain)
+        }
+        .padding(.bottom, -8)
+    }
+
+    private var casualCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Casual").font(.headline).foregroundStyle(.softText)
+            Text("Playing for fun?").font(.title2.bold())
+            Button("On Your Own") { start = .casualRound(withFriends: false) }
+                .buttonStyle(BigButtonStyle(isPrimary: false))
+            Button("With Friends") { start = .casualRound(withFriends: true) }
+                .buttonStyle(BigButtonStyle(isPrimary: false))
         }
         .card()
     }
+}
 
-    @ViewBuilder private var standingCard: some View {
-        if let mine = store.standings.first(where: { $0.team.playerIDs.contains(store.currentUserID) }) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your team's season").font(.headline).foregroundStyle(Color.softText)
-                Text("\(mine.team.name): place \(mine.place) of \(store.teams.count)").font(.title2.bold())
-                Text("\(mine.points) \(mine.points == 1 ? "point" : "points"). \(mine.record).").font(.body)
-            }
-            .card()
+extension PlayStatus {
+    static func resumeLabel(_ hole: Int?) -> String {
+        hole.map { "Resume at Hole \($0)" } ?? "Review and Submit"
+    }
+}
+
+extension Event {
+    var kindLabel: String {
+        switch kind {
+        case .league: "LEAGUE: \(name)"
+        case .tournament: "TOURNAMENT"
+        case .casual: game.map { "CASUAL: \($0.title)" } ?? "CASUAL ROUND"
         }
     }
 }

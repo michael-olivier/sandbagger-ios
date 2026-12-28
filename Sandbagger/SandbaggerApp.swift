@@ -2,32 +2,102 @@ import SwiftUI
 
 @main
 struct SandbaggerApp: App {
-    @State private var store = makeStore()
+    @State private var session = DemoSession()
+    /// True only when the app starts. Switching away and back leaves it false.
+    @State private var isShowingSplash = !skipsSplash
+    /// Home is not built until someone logs in, so nothing can be read behind the form.
+    @State private var isLoggedIn = skipsSplash
 
-    /// UI tests start with a clean slate and never touch saved scores.
-    private static func makeStore() -> LeagueStore {
+    private static var skipsSplash: Bool {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-uiTesting") {
-            return LeagueStore(fileURL: .temporaryDirectory.appending(path: "\(UUID().uuidString)/scorecards.json"))
-        }
+        ProcessInfo.processInfo.arguments.contains("-skipSplash")
+        #else
+        false
         #endif
-        return LeagueStore()
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView().environment(store)
+            ZStack {
+                if isLoggedIn { RootView().id(session.visit).accessibilityHidden(isShowingSplash) }
+                if isShowingSplash {
+                    SplashView { mode, username, password in
+                        let problem = mode == .logIn
+                            ? session.logIn(username: username, password: password)
+                            : session.signUp(username: username, password: password)
+                        if problem == nil { isLoggedIn = true }
+                        return problem
+                    } onFinish: {
+                        isShowingSplash = false
+                    }
+                }
+            }
+            .environment(session)
+            .environment(session.store)
         }
     }
 }
 
 struct RootView: View {
+    private enum Section { case home, play, league, tournaments, settings, search }
+
+    @State private var section = Section.home
+    /// The page Search was opened from, and a picture of it to keep showing behind the search field.
+    @State private var previous = Section.home
+    @State private var pagePicture: UIImage?
+    /// The league match being scored in the League tab. It stays open while looking at other tabs.
+    @State private var scoring: [Event] = []
+
+    private var selection: Binding<Section> {
+        Binding { section } set: { tapped in
+            if tapped == .search, section != .search {
+                previous = section
+                pagePicture = UIWindow.pictureOfScreen()
+            }
+            section = tapped
+        }
+    }
+
     var body: some View {
-        TabView {
-            Tab("Home", systemImage: "house.fill") { HomeView() }
-            Tab("Leaders", systemImage: "trophy.fill") { LeadersView() }
-            Tab("Players", systemImage: "person.2.fill") { PlayersView() }
-            Tab("Rules", systemImage: "book.fill") { RulesView() }
+        // Icons are from Lucide (lucide.dev). Their license has to ship with the app: Lucide-LICENSE.txt.
+        TabView(selection: selection) {
+            Tab("Home", image: "TabIcons/home", value: .home) {
+                HomeView { event in
+                    if scoring != [event] { scoring = [event] }
+                    section = .league
+                }
+            }
+            if Features.casualPlay {
+                Tab("Play", systemImage: "figure.golf", value: .play) { PlayView() }
+            }
+            Tab("League", image: "TabIcons/league", value: .league) {
+                LeagueView(scoring: $scoring) {
+                    // Back to where the round was started from.
+                    section = .home
+                    scoring = []
+                }
+            }
+            Tab("Tournaments", image: "TabIcons/tournaments", value: .tournaments) { TournamentsView() }
+            Tab("Settings", image: "TabIcons/settings", value: .settings) { SettingsView() }
+            // The search role gives it its own round button. Tapping it slides the tabs left to make room for the field.
+            Tab("Search", image: "TabIcons/search", value: .search, role: .search) {
+                SearchView(pagePicture: pagePicture, isOpen: section == .search) {
+                    section = .tournaments
+                } onClose: {
+                    section = previous
+                }
+            }
+        }
+    }
+}
+
+private extension UIWindow {
+    /// What was on screen just before the tap, exactly as it was scrolled.
+    static func pictureOfScreen() -> UIImage? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) else { return nil }
+        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
         }
     }
 }

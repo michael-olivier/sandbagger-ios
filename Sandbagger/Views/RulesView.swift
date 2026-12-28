@@ -1,48 +1,97 @@
 import SwiftUI
 
 /// Placeholder wording. League directors will supply the real rules.
-struct RulesView: View {
+struct RulesList: View {
+    let event: Event
+
     private struct Topic: Identifiable {
         let title: String
         let lines: [String]
         var id: String { title }
     }
 
-    private let topics = [
-        Topic(title: "Keeping score", lines: [
-            "Count every swing at the ball, plus any penalty strokes.",
-            "Each hole starts at par. Tap + or \u{2212} to match what you made.",
-            "After the last hole, check your card and submit it.",
-        ]),
-        Topic(title: "How league points work", lines: [
-            "You play 9 holes against one golfer from the other team.",
-            "Lower net score wins 1 point. Net means your strokes minus your handicap strokes.",
-            "The team with the lower net total wins 1 more point.",
-            "If a score is tied, nobody gets that point.",
-        ]),
-        Topic(title: "How the tournament works", lines: [
-            "Everyone plays 18 holes on their own score.",
-            "Net uses your handicap. Gross does not. The lowest score leads each list.",
-        ]),
-        Topic(title: "What is a handicap?", lines: [
-            "It is a number that lets golfers of different skill play a fair match.",
-            "A higher handicap gets more strokes taken off its score.",
-            "Tap Players to see anyone's handicap and how often they play.",
-        ]),
-    ]
+    private static let keepingScore = Topic(title: "Keeping score", lines: [
+        "Count every swing at the ball, plus any penalty strokes.",
+        "Each hole starts at par. Tap + or \u{2212} to match what you made.",
+        "After the last hole, check your card and submit it.",
+    ])
+    private static let leagueDots = Topic(title: "What the dots mean", lines: [
+        "Each golfer has one dot for every hole.",
+        "Green: won the hole. X: lost the hole. Gray: tied, or still being played.",
+        "Handicap strokes are already counted.",
+        "The highest score you can enter on a hole is double par.",
+    ])
+    private static let scorecard = Topic(title: "Reading the scorecard", lines: [
+        "Green: that golfer won the hole.",
+        "Circle: 1 under par. Two circles: 2 or more under.",
+        "Square: 1 over par. Two squares: 2 or more over.",
+        "A small dot: that golfer gets a handicap stroke there.",
+        "HCP ranks the holes from hardest (1) to easiest (18). M and F are men's and women's par.",
+    ])
+    private static let matchPlay = Topic(title: "How match play works", lines: [
+        "Each team has an A player and a B player. The A players play each other, and so do the B players.",
+        "The lower score on a hole wins that hole. The score on every other hole doesn't matter.",
+        "Whoever wins more holes wins the match and 1 point.",
+        "The team that wins more holes in all, adding both golfers together, gets 1 more point.",
+        "If either one is tied, each side gets half a point.",
+    ])
+    private static let handicapStrokes = Topic(title: "How handicap strokes work", lines: [
+        "The golfer with the higher handicap gets strokes from their opponent.",
+        "For 9 holes, it is about half the difference between their handicaps. With 12.1 and 8.3, the 12.1 golfer gets 2 strokes.",
+        "The strokes go on the hardest holes. Every course ranks its holes from hardest to easiest, called the stroke index.",
+        "On a stroke hole, 1 is taken off that golfer's score. A 5 counts as a 4.",
+    ])
+    private static let netTotals = Topic(title: "How league points work", lines: [
+        "You play 9 holes against one golfer from the other team.",
+        "Lower net score wins 1 point. Net means your strokes minus your handicap strokes.",
+        "The team with the lower net total wins 1 more point.",
+        "If a score is tied, each side gets half a point.",
+    ])
+    private static let tournament = Topic(title: "How the tournament works", lines: [
+        "Everyone plays 18 holes on their own score.",
+        "Net uses your handicap. Gross does not. The lowest score leads each list.",
+    ])
+    private static let handicap = Topic(title: "What is a handicap?", lines: [
+        "It is a number that lets golfers of different skill play a fair match.",
+        "A higher handicap gets more strokes taken off its score.",
+        "Tap Search to see anyone's handicap and how often they play.",
+    ])
+
+    private var topics: [Topic] {
+        switch event.kind {
+        case .league where event.format == .matchPlay:
+            [Self.matchPlay, Self.handicapStrokes, Self.keepingScore, Self.leagueDots, Self.scorecard, Self.handicap]
+        case .league: [Self.keepingScore, Self.leagueDots, Self.scorecard, Self.netTotals, Self.handicap]
+        case .tournament: [Self.keepingScore, Self.tournament, Self.handicap]
+        case .casual: (event.game.map { [Topic(title: $0.title, lines: $0.rules)] } ?? []) + [Self.keepingScore]
+        }
+    }
+
+    var body: some View {
+        ForEach(topics) { topic in
+            VStack(alignment: .leading, spacing: 10) {
+                Text(topic.title).font(.title2.bold())
+                ForEach(topic.lines, id: \.self) { Text($0).font(.title3) }
+            }
+            .card()
+        }
+    }
+}
+
+/// The same rules, opened from the scoring screen.
+struct RulesSheet: View {
+    let event: Event
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            Page {
-                ForEach(topics) { topic in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(topic.title).font(.title2.bold())
-                        ForEach(topic.lines, id: \.self) { Text($0).font(.title3) }
+            Page { RulesList(event: event) }
+                .navigationTitle("Rules")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { dismiss() }.font(.headline)
                     }
-                    .card()
                 }
-            }
-            .navigationTitle("Rules")
         }
     }
 }

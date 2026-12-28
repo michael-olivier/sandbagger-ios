@@ -4,28 +4,52 @@ import Observation
 /// Holds everything the screens show. Scores entered here are saved on this device only.
 @MainActor @Observable
 final class LeagueStore {
-    let players = SampleData.players
+    let profile: DemoProfile
+    /// The person who signed up, when that is who is using the app.
+    private let newGolfer: Player?
+    let league = SampleData.league
     let teams = SampleData.teams
     let weeks = SampleData.leagueWeeks
     let tournament = SampleData.tournament
-    let currentUserID = SampleData.currentUserID
+    var currentUserID: String { profile.playerID }
     let handicaps: [String: HandicapRecord]
 
     /// Set when saving fails, so the golfer finds out before losing a round.
     private(set) var saveError: String?
     /// Cards entered on this phone, both in progress and submitted.
     private var myCards: [String: Scorecard] = [:]
+    private var casualRounds: [CasualRound] = []
+    private(set) var membership = LeagueMembership()
+    private(set) var favoriteCourses: Set<String> = []
     private let fileURL: URL
+    private var casualURL: URL { fileURL.deletingLastPathComponent().appending(path: "casual-rounds.json") }
+    private var favoritesURL: URL { fileURL.deletingLastPathComponent().appending(path: "favorite-courses.json") }
+
+    private var membershipURL: URL { fileURL.deletingLastPathComponent().appending(path: "league.json") }
 
     init(
+        profile: DemoProfile = .leagueAndTournament,
+        name: String = "",
         service: HandicapService = MockHandicapService(),
         fileURL: URL = .applicationSupportDirectory.appending(path: "scorecards.json")
     ) {
+        self.profile = profile
+        newGolfer = profile == .signedUp ? Player(id: profile.playerID, name: name, ghinNumber: "") : nil
         self.fileURL = fileURL
-        handicaps = Dictionary(uniqueKeysWithValues: SampleData.players.map { ($0.id, service.record(for: $0)) })
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        handicaps = Dictionary(uniqueKeysWithValues: SampleData.everyone.map { ($0.id, service.record(for: $0)) })
         do {
-            myCards = try JSONDecoder().decode([String: Scorecard].self, from: Data(contentsOf: fileURL))
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                myCards = try JSONDecoder().decode([String: Scorecard].self, from: Data(contentsOf: fileURL))
+            }
+            if FileManager.default.fileExists(atPath: casualURL.path) {
+                casualRounds = try JSONDecoder().decode([CasualRound].self, from: Data(contentsOf: casualURL))
+            }
+            if FileManager.default.fileExists(atPath: favoritesURL.path) {
+                favoriteCourses = try JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: favoritesURL))
+            }
+            if FileManager.default.fileExists(atPath: membershipURL.path) {
+                membership = try JSONDecoder().decode(LeagueMembership.self, from: Data(contentsOf: membershipURL))
+            }
         } catch {
             saveError = "Your saved scores could not be opened."
         }
@@ -34,14 +58,146 @@ final class LeagueStore {
     var currentWeek: Event { weeks[weeks.count - 1] }
     var indexes: [String: Double] { handicaps.mapValues(\.index) }
 
-    func player(_ id: String) -> Player { players.first { $0.id == id }! }
+    func player(_ id: String) -> Player {
+        if let newGolfer, newGolfer.id == id { return newGolfer }
+        return (SampleData.everyone + casualRounds.flatMap(\.players)).first { $0.id == id }!
+    }
     func team(for playerID: String) -> Team? { teams.first { $0.playerIDs.contains(playerID) } }
+
+    var me: Player { player(currentUserID) }
+
+    // MARK: Belonging
+
+    var isInLeague: Bool { profile.startsInLeague || membership.isConnected }
+    /// This week's league match, only for golfers in the league.
+    var myWeek: Event? { isInLeague ? currentWeek : nil }
+    /// Nothing to play yet: brand new, or still looking for a league.
+    var isNew: Bool { !isInLeague && myTournament == nil }
+    var requestedLeagues: [League] { SampleData.localLeagues.filter { membership.requestedLeagueIDs.contains($0.id) } }
+
+    /// Everyone this golfer plays with, in the league or the tournament.
+    var players: [Player] {
+        let entrants = myTournament?.playerIDs ?? []
+        return SampleData.everyone.filter {
+            entrants.contains($0.id) || isInLeague && SampleData.players.contains($0)
+        }
+    }
+
+    /// Whether the league's director has this golfer on the list.
+    var isOnRoster: Bool { SampleData.players.contains(me) }
+
+    func connectToLeague() {
+        guard isOnRoster else { return }
+        membership.isConnected = true
+        save()
+    }
+
+    func toggleRequest(_ league: League) {
+        if membership.requestedLeagueIDs.remove(league.id) == nil { membership.requestedLeagueIDs.insert(league.id) }
+        save()
+    }
+
+    func deleteSavedData() {
+        for url in [fileURL, casualURL, favoritesURL, membershipURL] { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// The tournament, only when this golfer is entered in it.
+    var myTournament: Event? { tournament.playerIDs.contains(currentUserID) ? tournament : nil }
+
+    // MARK: Home
+
+    /// Everything left to play: a round already underway first, then the nearest date.
+    var upcoming: [Event] {
+        let casual = Features.casualPlay ? unfinishedCasualRound : nil
+        let all = [casual, myWeek, myTournament].compactMap { $0 } + (isInLeague ? SampleData.comingWeeks : [])
+        let open = all.filter { status(of: $0) != .done }.sorted { $0.date < $1.date }
+        func isUnderway(_ event: Event) -> Bool {
+            if case .underway = status(of: event) { true } else { false }
+        }
+        return open.filter(isUnderway) + open.filter { !isUnderway($0) }
+    }
+
+    /// The next event this golfer still has to play, by date.
+    var nextRound: Event? {
+        upcoming.filter { !card(event: $0, playerID: currentUserID).isSubmitted }.min { $0.date < $1.date }
+    }
+
+    /// This golfer's newest finished round, from the app or their handicap record.
+    var lastRound: (score: Int, date: Date)? {
+        let events = (isInLeague ? weeks : []) + [myTournament].compactMap { $0 } + finishedCasualRounds
+        let played = events.compactMap { event -> (score: Int, date: Date)? in
+            let card = card(event: event, playerID: currentUserID)
+            guard let date = card.submittedAt, let gross = card.gross else { return nil }
+            return (gross, date)
+        }
+        let recorded = handicaps[currentUserID]?.recentRounds.map { (score: $0.score, date: $0.date) } ?? []
+        return (played + recorded).max { $0.date < $1.date }
+    }
+
+    /// Whose scores this golfer still has to enter, and how far along they are.
+    func status(of event: Event) -> PlayStatus {
+        let group = switch event.kind {
+        case .league: event.matchup(for: currentUserID)?.playerIDs ?? []
+        case .tournament: event.playerIDs.filter { $0 == currentUserID }
+        case .casual: event.playerIDs
+        }
+        let open = group.map { card(event: event, playerID: $0) }.filter { !$0.isSubmitted }
+        if open.isEmpty { return .done }
+        let started = event.kind == .casual ? open : open.filter { $0.strokes.contains { $0 != nil } }
+        if started.isEmpty { return .ready(playerIDs: open.map(\.playerID)) }
+        let next = event.holes.indices.first { hole in started.contains { $0.strokes[hole] == nil } }
+        return .underway(
+            ScoringSession(event: event, playerIDs: started.map(\.playerID)),
+            nextHole: next.map { event.holes[$0].number })
+    }
+
+    // MARK: Courses
+
+    /// Courses from casual rounds, most recently played first.
+    var recentCourses: [Course] {
+        casualEvents.reversed().map(\.course).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    func toggleFavorite(_ course: Course) {
+        if favoriteCourses.remove(course.name) == nil { favoriteCourses.insert(course.name) }
+        save()
+    }
+
+    // MARK: Casual rounds
+
+    private var casualEvents: [Event] {
+        casualRounds.compactMap { round in
+            SampleData.courses.first { $0.name == round.courseName }.map {
+                Event(id: round.id, name: round.game?.title ?? "Casual Round", kind: .casual, date: round.date, course: $0,
+                      holeCount: round.holeCount, playerIDs: round.players.map(\.id), game: round.game)
+            }
+        }
+    }
+    var unfinishedCasualRound: Event? { casualEvents.last { status(of: $0) != .done } }
+    /// Newest first.
+    var finishedCasualRounds: [Event] { casualEvents.filter { status(of: $0) == .done }.reversed() }
+
+    func startCasualRound(course: Course, holeCount: Int, players: [Player], game: Game? = nil) -> ScoringSession? {
+        let round = CasualRound(
+            id: "casual-\(UUID().uuidString)", date: .now, courseName: course.name,
+            holeCount: holeCount, players: players, game: game)
+        casualRounds.append(round)
+        save()
+        return casualEvents.last.map { ScoringSession(event: $0, playerIDs: $0.playerIDs) }
+    }
+
+    func deleteCasualRound(_ event: Event) {
+        guard event.kind == .casual else { return }
+        casualRounds.removeAll { $0.id == event.id }
+        myCards = myCards.filter { $0.value.eventID != event.id }
+        save()
+    }
 
     // MARK: Scorecards
 
     func card(event: Event, playerID: String) -> Scorecard {
         myCards[key(event.id, playerID)]
-            ?? SampleData.submittedCards.first { $0.eventID == event.id && $0.playerID == playerID }
+            ?? (SampleData.isOpen(event, playerID, for: currentUserID) ? nil : SampleData.finishedCards[key(event.id, playerID)])
             ?? Scorecard(eventID: event.id, playerID: playerID, holeCount: event.holeCount)
     }
 
@@ -76,12 +232,60 @@ final class LeagueStore {
         return Scoring.leaderboard(event: event, cards: cards, indexes: indexes, by: ranking)
     }
 
+    /// `nil` until all four golfers have submitted.
+    func result(of matchup: Matchup, in event: Event) -> Scoring.MatchResult? {
+        Scoring.result(
+            for: matchup, event: event,
+            cards: matchup.playerIDs.map { card(event: event, playerID: $0) }, indexes: indexes,
+            holes: { event.holes(for: self.player($0)) })
+    }
+
+    /// How this golfer did on each hole against their league opponent.
+    func outcomes(for playerID: String, in event: Event) -> [Scoring.HoleOutcome] {
+        let opponent = event.matchup(for: playerID)?.opponent(of: playerID)
+        return Scoring.holeOutcomes(
+            card(event: event, playerID: playerID).strokes,
+            against: opponent.map { card(event: event, playerID: $0).strokes },
+            myStrokes: strokesReceived(by: playerID, in: event),
+            theirStrokes: opponent.map { strokesReceived(by: $0, in: event) } ?? [])
+    }
+
+    /// Handicap strokes this golfer gets from their league opponent, hole by hole.
+    func strokesReceived(by playerID: String, in event: Event) -> [Int] {
+        guard let opponent = event.matchup(for: playerID)?.opponent(of: playerID) else {
+            return Array(repeating: 0, count: event.holeCount)
+        }
+        func handicap(_ id: String) -> Int {
+            Scoring.courseHandicap(index: indexes[id] ?? 0, course: event.course, holeCount: event.holeCount)
+        }
+        return Scoring.strokesReceived(
+            handicap: handicap(playerID), against: handicap(opponent), holes: event.holes(for: player(playerID)))
+    }
+
+    /// "Carlos gets a stroke from Michael on holes 2, 3, and 5." One sentence for each pair of golfers.
+    func strokeNotes(for matchup: Matchup, in event: Event) -> [String] {
+        matchup.pairings.map { pair in
+            for (id, other) in [(pair.home, pair.away), (pair.away, pair.home)] {
+                let strokes = strokesReceived(by: id, in: event)
+                guard let most = strokes.max(), most > 0 else { continue }
+                func list(_ count: Int) -> String {
+                    let numbers = event.holes.indices.filter { strokes[$0] == count }.map { "\(event.holes[$0].number)" }
+                    return (numbers.count == 1 ? "hole " : "holes ") + numbers.formatted(.list(type: .and))
+                }
+                let names = "\(player(id).firstName) gets", from = "from \(player(other).firstName)"
+                if strokes.allSatisfy({ $0 == most }) {
+                    return "\(names) \(most == 1 ? "a stroke" : "\(most) strokes") \(from) on every hole."
+                }
+                if most == 1 { return "\(names) a stroke \(from) on \(list(1))." }
+                return "\(names) \(most) strokes \(from) on \(list(most)), and \(most - 1) on the other holes."
+            }
+            return "\(player(pair.home).firstName) and \(player(pair.away).firstName) play even. Nobody gets a stroke."
+        }
+    }
+
     var standings: [Scoring.Standing] {
         Scoring.standings(teams: teams, results: weeks.flatMap { week in
-            let board = leaderboard(week)
-            return week.matchups.compactMap { matchup in
-                Scoring.result(for: matchup, leaderboard: board).map { (matchup, $0) }
-            }
+            week.matchups.compactMap { matchup in self.result(of: matchup, in: week).map { (matchup, $0) } }
         })
     }
 
@@ -91,6 +295,9 @@ final class LeagueStore {
         do {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(membership).write(to: membershipURL, options: .atomic)
+            try JSONEncoder().encode(favoriteCourses).write(to: favoritesURL, options: .atomic)
+            try JSONEncoder().encode(casualRounds).write(to: casualURL, options: .atomic)
             try JSONEncoder().encode(myCards).write(to: fileURL, options: .atomic)
             saveError = nil
         } catch {

@@ -11,6 +11,9 @@ enum Scoring {
         return holeCount == 9 ? Int((full / 2).rounded()) : Int(full)
     }
 
+    /// The most strokes that can be entered on a league hole: double par.
+    static func leagueMaximum(par: Int) -> Int { par * 2 }
+
     static func toPar(_ score: Int, par: Int) -> String {
         let difference = score - par
         if difference == 0 { return "E" }
@@ -57,7 +60,8 @@ enum Scoring {
         let score: (LeaderboardRow) -> Int = { ranking == .net ? $0.net : $0.gross }
         var rows = cards.compactMap { card -> LeaderboardRow? in
             guard card.eventID == event.id, card.isSubmitted, let gross = card.gross,
-                  let index = indexes[card.playerID] else { return nil }
+                  // Guests have no handicap, so they can only be ranked by gross.
+                  let index = indexes[card.playerID] ?? (ranking == .gross ? 0 : nil) else { return nil }
             return LeaderboardRow(
                 playerID: card.playerID, gross: gross,
                 handicap: courseHandicap(index: index, course: event.course, holeCount: event.holeCount))
@@ -72,43 +76,108 @@ enum Scoring {
 
     // MARK: League matches
 
+    /// "2", "1½" or "½". Points only ever come in halves.
+    static func pointsLabel(_ points: Double) -> String {
+        let whole = Int(points)
+        guard points > Double(whole) else { return "\(whole)" }
+        return whole == 0 ? "½" : "\(whole)½"
+    }
+
+    enum HoleOutcome: Hashable {
+        case won, lost, tied
+        /// Played, with no opponent's score on this phone to compare it to.
+        case played
+        case notPlayed
+    }
+
+    /// Handicap strokes a golfer gets on each hole against one opponent.
+    /// The higher handicap gets the difference, one stroke at a time, starting on the hardest hole being played.
+    static func strokesReceived(handicap: Int, against opponent: Int, holes: [Hole]) -> [Int] {
+        let extra = max(0, handicap - opponent)
+        return holes.map { hole in
+            let harder = holes.count { $0.strokeIndex < hole.strokeIndex }
+            return extra / holes.count + (harder < extra % holes.count ? 1 : 0)
+        }
+    }
+
+    /// How a golfer did on each hole against their opponent, once handicap strokes are taken off.
+    static func holeOutcomes(
+        _ mine: [Int?], against theirs: [Int?]?, myStrokes: [Int], theirStrokes: [Int]
+    ) -> [HoleOutcome] {
+        mine.indices.map { hole in
+            guard let score = mine[hole] else { return .notPlayed }
+            guard let theirs, theirs.indices.contains(hole), let other = theirs[hole] else { return .played }
+            let net = score - myStrokes[hole], otherNet = other - theirStrokes[hole]
+            return net < otherNet ? .won : net > otherNet ? .lost : .tied
+        }
+    }
+
     struct PointLine: Identifiable, Hashable {
-        /// `nil` for the team total point.
+        /// `nil` for the team point.
         let homePlayerID: String?
         let awayPlayerID: String?
-        let homeNet: Int
-        let awayNet: Int
+        /// Holes won in match play, or net strokes.
+        let homeScore: Int
+        let awayScore: Int
+        let format: LeagueFormat
 
         var id: String { homePlayerID ?? "team" }
-        /// Lower net wins the point. A tie gives no point to either side.
-        var homePoints: Int { homeNet < awayNet ? 1 : 0 }
-        var awayPoints: Int { awayNet < homeNet ? 1 : 0 }
+        /// A tie gives half a point to each side.
+        var homePoints: Double { points(homeScore, against: awayScore) }
+        var awayPoints: Double { points(awayScore, against: homeScore) }
+
+        private func points(_ score: Int, against other: Int) -> Double {
+            score == other ? 0.5 : isBetter(score, than: other) ? 1 : 0
+        }
+
+        private func isBetter(_ score: Int, than other: Int) -> Bool {
+            format == .matchPlay ? score > other : score < other
+        }
     }
 
     struct MatchResult: Hashable {
         let lines: [PointLine]
-        var homePoints: Int { lines.reduce(0) { $0 + $1.homePoints } }
-        var awayPoints: Int { lines.reduce(0) { $0 + $1.awayPoints } }
+        var homePoints: Double { lines.reduce(0) { $0 + $1.homePoints } }
+        var awayPoints: Double { lines.reduce(0) { $0 + $1.awayPoints } }
     }
 
+    /// One point for each pair of golfers and one for the teams.
     /// Returns `nil` until every golfer in the match has submitted.
-    static func result(for matchup: Matchup, leaderboard: [LeaderboardRow]) -> MatchResult? {
-        let nets = Dictionary(uniqueKeysWithValues: leaderboard.map { ($0.playerID, $0.net) })
-        guard matchup.playerIDs.allSatisfy({ nets[$0] != nil }) else { return nil }
-        var lines = matchup.pairings.map {
-            PointLine(homePlayerID: $0.home, awayPlayerID: $0.away,
-                      homeNet: nets[$0.home]!, awayNet: nets[$0.away]!)
+    static func result(
+        for matchup: Matchup, event: Event, cards: [Scorecard], indexes: [String: Double],
+        holes: (String) -> [Hole]
+    ) -> MatchResult? {
+        let submitted = Dictionary(uniqueKeysWithValues: cards.filter { $0.isSubmitted && $0.isComplete }.map { ($0.playerID, $0) })
+        func handicap(_ id: String) -> Int {
+            courseHandicap(index: indexes[id] ?? 0, course: event.course, holeCount: event.holeCount)
+        }
+        var lines: [PointLine] = []
+        for pair in matchup.pairings {
+            guard let home = submitted[pair.home], let away = submitted[pair.away],
+                  let homeGross = home.gross, let awayGross = away.gross else { return nil }
+            let homeHandicap = handicap(pair.home), awayHandicap = handicap(pair.away)
+            var score = (home: homeGross - homeHandicap, away: awayGross - awayHandicap)
+            if event.format == .matchPlay {
+                let outcomes = holeOutcomes(
+                    home.strokes, against: away.strokes,
+                    myStrokes: strokesReceived(handicap: homeHandicap, against: awayHandicap, holes: holes(pair.home)),
+                    theirStrokes: strokesReceived(handicap: awayHandicap, against: homeHandicap, holes: holes(pair.away)))
+                score = (outcomes.count { $0 == .won }, outcomes.count { $0 == .lost })
+            }
+            lines.append(PointLine(
+                homePlayerID: pair.home, awayPlayerID: pair.away,
+                homeScore: score.home, awayScore: score.away, format: event.format))
         }
         lines.append(PointLine(
             homePlayerID: nil, awayPlayerID: nil,
-            homeNet: lines.reduce(0) { $0 + $1.homeNet },
-            awayNet: lines.reduce(0) { $0 + $1.awayNet }))
+            homeScore: lines.reduce(0) { $0 + $1.homeScore },
+            awayScore: lines.reduce(0) { $0 + $1.awayScore }, format: event.format))
         return MatchResult(lines: lines)
     }
 
     struct Standing: Identifiable, Hashable {
         let team: Team
-        var points = 0
+        var points = 0.0
         var wins = 0
         var losses = 0
         var ties = 0
