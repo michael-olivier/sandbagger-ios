@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Store, weeks, pointsLabel, profiles } from '../golf.js';
+
+const cases = JSON.parse(readFileSync(new URL('fixtures.json', import.meta.url)));
+const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
+const michael = new Store('leagueAndTournament');
+const tournament = michael.myTournament;
+const allEvents = [...weeks, tournament], coming = michael.upcoming.filter(e => e.date > new Date(Date.now() + 864e5));
+
+function snapshot(store) {
+  const board = ranking => allEvents.map(e => store.leaderboard(e, ranking).map(r => `${r.place} ${r.id} ${r.gross} ${r.handicap}`));
+  return {
+    upcoming: store.upcoming.map(e => e.id), nextRound: store.nextRound?.id ?? '', lastRound: store.lastRound?.score ?? 0,
+    players: store.players.map(p => p.id),
+    standings: store.standings.map(r => `${r.place} ${r.team.name} ${pointsLabel(r.points)} ${r.record}`),
+    net: board('net'), gross: board('gross'),
+    results: weeks.flatMap(w => w.matchups.map(m => {
+      const r = store.result(w, m);
+      return r ? `${r.lines.map(l => `${l.homeScore}-${l.awayScore}`).join(' ')} ${pointsLabel(r.homePoints)}-${pointsLabel(r.awayPoints)}` : 'waiting';
+    })),
+    notes: [...allEvents, ...coming].flatMap(e => e.matchups.flatMap(m => store.strokeNotes(e, m))),
+    outcomes: weeks.flatMap(e => e.playerIDs.map(id => store.outcomes(e, id).join(' '))),
+    handicaps: Array.from({ length: 18 }, (_, i) => {
+      const r = store.handicap(`p${i}`);
+      return `${r.index.toFixed(1)} ${r.lowIndex.toFixed(1)} ${r.change.toFixed(1)} ${r.roundsThisYear} ${r.recentRounds.map(x => x.score).join(' ')}`;
+    }),
+  };
+}
+
+test('covers every demo golfer, before and after playing', () => assert.equal(cases.length, profiles.length * 2));
+
+for (const c of cases) {
+  test(`${c.profile}, ${c.played ? 'after' : 'before'} playing, matches the app`, () => {
+    const storage = memory();
+    let store = new Store(c.profile, { storage });
+    for (const { event, hole, strokes } of c.entered ?? []) store.saveHole(allEvents.find(e => e.id === event), hole, strokes);
+    for (const id of new Set((c.entered ?? []).map(e => e.event))) {
+      const event = allEvents.find(e => e.id === id);
+      assert.ok(store.submit(event, store.matchup(event) ? store.status(event).playerIDs : [store.userID]));
+    }
+    store = new Store(c.profile, { storage }); // as if the page was reloaded
+    const actual = snapshot(store);
+    for (const key of Object.keys(c.expected)) assert.deepEqual(actual[key], c.expected[key], key);
+  });
+}
+
+test('submitted cards are locked, and unfinished ones cannot be submitted', () => {
+  const store = new Store('tournamentOnly');
+  store.saveHole(tournament, 0, { p16: 5 });
+  assert.equal(store.submit(tournament, ['p16']), false);
+  for (let h = 0; h < 18; h++) store.saveHole(tournament, h, { p16: 4 });
+  assert.equal(store.submit(tournament, ['p16']), true);
+  store.saveHole(tournament, 0, { p16: 9 });
+  assert.equal(store.card(tournament, 'p16').strokes[0], 4);
+});

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>Sandbagger V2 - iOS Swift App (web preview)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Try Sandbagger, a dead-simple golf league and tournament app. This is a web preview of the native iPhone app.">
+<meta name="theme-color" content="#1E3321">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sandbagger">
+<meta property="og:title" content="Sandbagger V2 - iOS Swift App">
+<meta property="og:description" content="A web preview of the native iPhone app for golf leagues and tournaments.">
+<meta property="og:image" content="https://michael-olivier.github.io/sandbagger-ios/assets/icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-180.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="stage">
+  <section class="about">
+    <img src="assets/icon-180.png" alt="" width="72" height="72">
+    <h1>Sandbagger V2</h1>
+    <p class="lead">A dead-simple golf league and tournament app for iPhone.</p>
+    <p>This is a web preview. The real app is native, built in Swift, and its code is on GitHub.</p>
+    <p class="hint">Log in as <b>michael</b> with the password <b>golf</b>. Tap the photo on Home to see the app as a different golfer.</p>
+    <p class="links">
+      <a class="main" href="https://github.com/michael-olivier/sandbagger-ios">View the Swift code</a>
+      <a href="https://michael-olivier.github.io/golf-league-app/">See V1, the web app</a>
+    </p>
+    <p class="small">All golfers, scores and handicaps are made up. Scores you enter stay in this browser.</p>
+  </section>
+  <div class="phone-space">
+    <div class="phone">
+      <div class="screen" id="screen">
+        <div class="status" aria-hidden="true"><span id="clock"></span><i></i><span class="status-icons">
+          <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" width="3" height="12" rx="1"/></svg>
+          <svg width="17" height="12" viewBox="0 0 17 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1.5 4.2a10 10 0 0 1 14 0M4.2 7a6 6 0 0 1 8.6 0"/><circle cx="8.5" cy="10" r=".7" fill="currentColor"/></svg>
+          <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="4" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2.5" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.4-1.100 1.400-2s-.6-1.700-1.400-2z" fill="currentColor" opacity=".5"/></svg>
+        </span></div>
+        <div id="app"></div>
+        <div class="home-bar" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+</main>
+<noscript>This preview needs JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

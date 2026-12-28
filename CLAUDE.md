@@ -9,6 +9,7 @@ Native SwiftUI golf league app. Read `docs/BRIEF.md` for users, MVP scope and sc
 - Every hole is suggested at par, but counts only once the user saves it.
 - Leaderboards show submitted scorecards only. No live scoring.
 - Keep scoring math in `Sandbagger/Scoring`, free of UI, and covered by tests.
+- `web/` is a hand-made browser copy of the app. Repeat every screen, scoring or sample data change there; see `web/README.md`.
 - New files in `Sandbagger/`, `SandbaggerTests/` and `SandbaggerUITests/` are picked up by Xcode automatically; don't add them to the project file.
 
 Test: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test -project Sandbagger.xcodeproj -scheme Sandbagger -destination 'platform=iOS Simulator,name=iPhone 17'`

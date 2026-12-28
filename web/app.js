@@ -1,0 +1,815 @@
+// The screens of the web preview. Each view returns HTML for its page; taps are handled in `actions`.
+import {
+  Store, league, localLeagues, weeks, profiles, holesOf, parsFor, parFor, toPar, holeName, pointsLabel, list, pairings, inMatch, isOpenForScoring,
+} from './golf.js';
+
+const PASSWORD = 'golf';
+const CODE_URL = 'https://github.com/michael-olivier/sandbagger-ios';
+const $ = (selector, root = document) => root.querySelector(selector);
+const app = $('#app');
+const esc = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const wait = seconds => new Promise(done => setTimeout(done, seconds * 1000));
+const isPhone = matchMedia('(max-width: 600px), (pointer: coarse) and (max-height: 600px)');
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const storage = (() => { try { return window.localStorage; } catch { return undefined; } })();
+
+// MARK: Icons. Lucide (lucide.dev), as in the app. License: assets/Lucide-LICENSE.txt.
+
+const SHAPES = {
+  home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  league: '<path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2"/><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2"/><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3"/><path d="M4 22h16"/><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"/><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3"/>',
+  tournaments: '<path d="M12 13V2l8 4-8 4"/><path d="M20.561 10.222a9 9 0 1 1-12.55-5.29"/><path d="M8.002 9.997a5 5 0 1 0 8.9 2.02"/>',
+  settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  handicap: '<path d="M5 21v-6"/><path d="M12 21V9"/><path d="M19 21V3"/>',
+  down: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>', up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  left: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>', right: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  rules: '<path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/>',
+  scorecard: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><path d="M14 4h7"/><path d="M14 9h7"/><path d="M14 15h7"/><path d="M14 20h7"/>',
+  back: '<path d="m15 18-6-6 6-6"/>', forward: '<path d="m9 18 6-6-6-6"/>', expand: '<path d="m6 9 6 6 6-6"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.320a2 2 0 0 0 .830-.497z"/>',
+};
+const icon = (name, size = 24, weight = 2) =>
+  `<svg class="icon" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round">${SHAPES[name]}</svg>`;
+const solid = (inner, size = 20) => `<svg class="icon" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/>${inner}</svg>`;
+const check = size => solid('<path d="m7 12.500 3.500 3.500 6.500-7.500" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>', size);
+const info = size => solid('<path d="M12 11v6" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/><circle cx="12" cy="7" r="1.500" fill="#fff"/>', size);
+const warning = '<svg class="icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M10.300 3.200a2 2 0 0 1 3.400 0l8.500 14.800a2 2 0 0 1-1.700 3H3.500a2 2 0 0 1-1.700-3zM11 9v5h2V9zm0 6.500v2h2v-2z"/></svg>';
+const personIcon = '<svg class="icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7.500" r="4.500"/><path d="M3.500 21c0-5 3.800-7.500 8.500-7.500s8.500 2.500 8.500 7.500z"/></svg>';
+const flagIcon = '<svg class="icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2.500h2V4h12l-2.500 4.500L19 13H7v8.500H5z"/></svg>';
+
+// MARK: What is on screen
+
+let store = new Store('leagueAndTournament', { storage });
+let state;
+const freshState = () => ({
+  tab: 'home', leagueSection: 'results', week: weeks.length - 1, tourSection: 'leaders', ranking: 'net', find: '',
+  /** Pages open in each tab, the front one last. */
+  stacks: Object.fromEntries(['home', 'league', 'tournaments', 'settings'].map(tab => [tab, [{ view: tab }]])),
+  /** A tournament round covers the whole screen. */
+  cover: null, sheet: null, alert: null, search: null,
+});
+state = freshState();
+
+/** `data-a` names the action and `data-v` what it acts on. */
+const act = (action, value = '') => `data-a="${action}" data-v="${esc(value)}"`;
+const button = (label, action, value, { plain, off, aria } = {}) =>
+  `<button class="big${plain ? ' plain' : ''}" ${act(action, value)}${off ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
+const card = (html, extra = '') => `<div class="card ${extra}">${html}</div>`;
+const label = (mark, text, extra = '') => `<p class="label ${extra}">${mark}<span>${esc(text)}</span></p>`;
+const choices = (action, selected, options) =>
+  `<div class="choices" role="group" style="--columns:${options.length}">${options.map(([value, title]) =>
+    `<button ${act(action, value)} aria-pressed="${value === selected}">${title}</button>`).join('')}</div>`;
+
+const LOOKS = [['#2D5238', '#fff'], ['#A7C957', '#1E3321'], ['#F2E8CF', '#1E3321'], ['#1E3321', '#fff']];
+function avatar(id, size = 36) {
+  if (id !== 'me') return `<img class="avatar" src="assets/avatars/${id}.jpg" alt="" style="width:${size}px;height:${size}px">`;
+  const [fill, text] = LOOKS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % LOOKS.length];
+  const initials = store.player(id).name.split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  return `<span class="avatar" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${size * 0.36}px;background:${fill};color:${text}">${esc(initials)}</span>`;
+}
+
+const fmt = options => date => new Intl.DateTimeFormat('en-US', options).format(date);
+const monthDay = fmt({ month: 'short', day: 'numeric' }), longDay = fmt({ weekday: 'long', month: 'short', day: 'numeric' });
+const spokenDay = fmt({ weekday: 'long', month: 'long', day: 'numeric' }), clock = fmt({ hour: 'numeric', minute: '2-digit' });
+const dayMonth = date => `${date.getDate()} ${fmt({ month: 'long' })(date)}`;
+const first = id => store.player(id).firstName;
+const holesLabel = e => (e.holeCount === 9 ? (e.isBackNine ? 'Back 9' : 'Front 9') : `${e.holeCount} holes`);
+const shortFacts = e => `${holesLabel(e)} • ${e.sideGame ?? e.course.name}`;
+const kindLabel = e => (e.kind === 'league' ? `LEAGUE: ${e.name}` : 'TOURNAMENT');
+const eventByID = id => [...weeks, ...store.upcoming, store.myTournament].find(e => e?.id === id);
+
+// MARK: Pages
+
+/** A title that sits large at the top of a page, with a back button when it was opened from another one. */
+const titled = (title, body, { back, large = true } = {}) => ({
+  top: back ? `<header class="bar"><button class="glass round" ${act('back')} aria-label="Back">${icon('back', 24, 2.5)}</button>${large ? '' : `<h1>${esc(title)}</h1>`}</header>` : '',
+  body: `${large ? `<h1 class="large">${esc(title)}</h1>` : ''}${body}`, cls: back ? 'pushed' : 'titled',
+});
+
+const views = {
+  home: () => {
+    const [next, ...later] = store.upcoming, hour = new Date().getHours();
+    const hello = `${hour >= 4 && hour < 12 ? 'Good Morning' : hour >= 12 && hour < 17 ? 'Good Afternoon' : 'Good Evening'}, ${store.me.firstName}!`;
+    return {
+      cls: 'home',
+      body: `<button class="welcome" ${act('profiles')} aria-label="${esc(hello)} Change demo profile"><h1>${esc(hello)}</h1>${avatar(store.userID, 48)}</button>
+        ${saveError()}${stats()}
+        ${next ? `<div class="heading"><h2>Upcoming</h2><button ${act('push', 'upcoming')}>View All</button></div>${nextCard(next)}${later.slice(0, 3).map(eventRow).join('')}` : ''}
+        ${store.isNew ? joinCards() : ''}`,
+    };
+  },
+  upcoming: () => titled('Upcoming', store.upcoming.map(eventRow).join(''), { back: true }),
+  event: ({ id }) => {
+    const e = eventByID(id), m = e && store.matchup(e);
+    if (!e) return titled('Event', '<p>This event is finished.</p>', { back: true, large: false });
+    const group = (title, ids) => card(`<h2>${esc(title)}</h2>${ids.map(p => {
+      const seat = m && (pairings(m)[0].home === p || pairings(m)[0].away === p ? 'A' : 'B');
+      return `<div class="person">${avatar(p, 44)}<div><b class="t3 regular">${esc(store.player(p).name)}</b>${seat ? `<p class="soft">${seat} player, ${store.handicap(p).index.toFixed(1)} handicap</p>` : ''}</div></div>`;
+    }).join('')}`);
+    return titled(e.name, `<div class="facts"><p class="headline soft">${esc(kindLabel(e))}</p><h2 class="t1">${esc(store.title(e))}</h2>
+        <p>${clock(e.date)} • ${longDay(e.date)}</p><p>${e.course.name}, ${e.holeCount} holes</p>${e.holeCount === 9 ? `<p>${holesLabel(e)}</p>` : ''}${e.sideGame ? `<p>${esc(e.sideGame)}</p>` : ''}</div>
+      ${isOpenForScoring(e) ? eventAction(e) : label(info(20), 'You can enter scores on the day of the round.')}
+      ${m ? [m.home, m.away].map(t => group(t.name, t.playerIDs)).join('') + card(`<h2>Handicap strokes</h2>${store.strokeNotes(e, m).map(n => `<p class="t3">${esc(n)}</p>`).join('')}`) : group('Players', e.playerIDs)}
+      ${rules(e)}`, { back: true, large: false });
+  },
+  league: () => {
+    if (!store.isInLeague) return titled('League', `<h2>You're not in a league yet</h2>${joinCards()}`);
+    const section = { results: weekBoard, standings: seasonBoard, rules: () => rules(store.currentWeek) }[state.leagueSection]();
+    return titled('League', `<p class="t3">${league.name}</p>${choices('leagueSection', state.leagueSection, [['results', 'Results'], ['standings', 'Standings'], ['rules', 'Rules']])}${section}`);
+  },
+  tournaments: () => {
+    const e = store.myTournament;
+    if (!e) return titled('Tournaments', card("<h2>You're not in any tournaments yet</h2><p class=\"t3\">Ask the tournament director to add you. It will show up here and on Home.</p>"));
+    const section = {
+      leaders: () => `<p class="headline">Rank by</p>${choices('ranking', state.ranking, [['net', 'Net'], ['gross', 'Gross']])}${leaderboard(e, state.ranking)}`,
+      players: () => `${sampleNote()}<input class="card find" id="find" type="search" placeholder="Find a player" aria-label="Find a player" autocomplete="off" value="${esc(state.find)}"><div id="found">${playerRows()}</div>`,
+      rules: () => rules(e),
+    }[state.tourSection]();
+    return titled('Tournaments', `<h2 class="t1">${e.name}</h2><p>${longDay(e.date)}<br>${e.course.name}, ${e.holeCount} holes</p>
+      ${choices('tourSection', state.tourSection, [['leaders', 'Leaders'], ['players', 'Players'], ['rules', 'Rules']])}${section}`);
+  },
+  settings: () => {
+    const note = (title, detail) => card(`<h3>${title}</h3><p>${detail}</p>`, 'note');
+    return titled('Settings', `<h2>Your profile</h2>
+      <button class="card row" ${act('push', `player/${store.userID}`)}><span><b class="t3">${esc(store.me.name)}</b><span class="soft">${(store.isInLeague && store.team(store.userID)?.name) || 'Not in a league'}</span></span>${icon('forward', 20, 3)}</button>
+      ${store.isInLeague ? note(league.name, `League director: ${league.director}`) : ''}
+      ${note('Handicap', 'GHIN is not connected yet, so handicaps are samples.')}
+      ${note('Your scores', 'Scores you enter are saved only in this browser.')}
+      ${note('About this preview', `This is a web preview of the Sandbagger iPhone app. <a href="${CODE_URL}">View the Swift code</a>`)}
+      <p class="callout soft">Sandbagger 0.1.0, web preview</p>`);
+  },
+  player: ({ id }) => titled(store.player(id).name, playerDetail(id), { back: true }),
+  localLeagues: () => titled('Local Leagues', `${label(info(18), 'Sample leagues, not real ones', 'small')}${localLeagues.map(l => {
+    const asked = store.requested.includes(l.name);
+    return card(`<div><h2>${l.name}</h2><p class="t3 semi">${l.schedule}</p><p>${l.courseName}<br>${l.city}<br>${l.format}</p><p class="headline">${l.spots === 1 ? '1 open spot' : `${l.spots} open spots`}</p></div>
+      ${asked ? label(check(20), `You asked to join. ${l.director} will reply by email.`) + button('Cancel Request', 'request', l.name, { plain: true, aria: `Cancel Request, ${l.name}` })
+        : button('Ask to Join', 'request', l.name, { aria: `Ask to Join, ${l.name}` })}`);
+  }).join('')}`, { back: true }),
+  whoIsPlaying: ({ id }) => {
+    const e = eventByID(id), open = store.status(e).playerIDs ?? [], mine = open.includes(store.userID);
+    return { top: scoringHeader(), cls: 'scoring', key: 'who', body: `<h1 class="huge">Who are you keeping score for?</h1>
+      ${button(mine ? 'My Whole Group' : 'Everyone Left', 'scoreFor', 'all')}<p class="t3">${esc(list(open.map(first)))}</p>
+      ${mine ? button('Only Me', 'scoreFor', 'me', { plain: true }) : ''}` };
+  },
+  score: entry => (entry.isReviewing ? review(entry) : entry.isLeague ? leagueEntry(entry) : tournamentEntry(entry)),
+};
+
+// MARK: Home
+
+const saveError = () => (store.saveError ? card(label(warning, store.saveError)) : '');
+
+function stats() {
+  const record = store.handicap(store.userID), last = store.lastRound, next = store.nextRound;
+  const stat = (title, mark, value, detail) => `<div class="stat"><p>${icon(mark, 20)}${title}</p><b>${value}</b><span>${detail}</span></div>`;
+  const change = record && (record.change === 0 ? 'No change'
+    : `<strong>${icon(record.change < 0 ? 'down' : 'up', 20)}<span class="hide">${record.change < 0 ? 'Down' : 'Up'} </span>${Math.abs(record.change).toFixed(1)}</strong>`);
+  const isToday = next && next.date.toDateString() === new Date().toDateString();
+  return `<div class="stats" tabindex="0" role="group" aria-label="Your numbers">
+    ${stat('HANDICAP', 'handicap', record ? record.index.toFixed(1) : '–', record ? change : 'None yet')}
+    ${stat('LAST ROUND', 'clock', last?.score ?? '–', last ? dayMonth(last.date) : 'None yet')}
+    ${stat('NEXT ROUND', 'clock', next ? (isToday ? 'Today' : `${fmt({ weekday: 'short' })(next.date)}.`) : '–', next ? dayMonth(next.date) : 'None yet')}</div>`;
+}
+
+const nextCard = e => `<article class="next"><div class="photo" aria-hidden="true"><canvas></canvas></div><div class="about-next">
+  <p class="headline">${esc(kindLabel(e))}</p><h2>${esc(store.title(e))}</h2><p>${clock(e.date)} • ${longDay(e.date)}<br>${e.course.name}, ${e.holeCount} holes</p>${eventAction(e, true)}</div></article>`;
+
+/** Start, resume or see the event, whichever fits right now. */
+function eventAction(e, isOnCard = false) {
+  const status = store.status(e);
+  const go = (text, action = 'play') => `<button class="${isOnCard ? 'on-card' : 'big'}" ${act(action, action === 'push' ? `event/${e.id}` : e.id)} aria-label="${esc(`${text}, ${e.name}`)}"><span>${text}</span></button>`;
+  if (status.is === 'done') return label(check(20), 'All scores are in');
+  if (status.is === 'underway') return go(status.nextHole ? `Resume at Hole ${status.nextHole}` : 'Review and Submit');
+  if (!isOpenForScoring(e)) return go('View Details', 'push');
+  return status.playerIDs.includes(store.userID) ? go('Start Round') : label(check(20), 'Your score is in') + go('Enter Other Scores');
+}
+
+function eventRow(e) {
+  const m = store.matchup(e), ids = m ? inMatch(m) : [store.userID, ...e.playerIDs.filter(id => id !== store.userID)];
+  return `<button class="event" ${act('push', `event/${e.id}`)} aria-label="${esc(`${e.name}, ${store.title(e)}, ${spokenDay(e.date)}, ${shortFacts(e)}`)}">
+    <span class="date"><b>${fmt({ month: 'short' })(e.date).toUpperCase()}</b><strong>${e.date.getDate()}</strong></span>
+    <span class="what"><b class="t3">${esc(store.title(e))}</b><span class="sub soft">${esc(shortFacts(e))}</span>
+    <span class="faces">${ids.slice(0, 4).map(id => avatar(id)).join('')}${ids.length > 4 ? `<b class="sub soft">+${ids.length - 4}</b>` : ''}</span></span></button>`;
+}
+
+function joinCards() {
+  if (store.profile?.id === 'justJoined') {
+    return card(`<h2>Just joined a league?</h2><p class="t3">Connect to see your matches and enter your scores. It takes about a minute.</p>${button('Connect to Your League', 'connect')}`);
+  }
+  return localLeagues.filter(l => store.requested.includes(l.name))
+    .map(l => card(`<p class="headline soft">Waiting to hear back</p><h2>${l.name}</h2><p>${l.director} runs this league and will reply by email.</p>`)).join('')
+    + card(`<h2>Find a league near you</h2><p class="t3">See when they play and how many spots are open.</p>${button('See Local Leagues', 'push', 'localLeagues')}`)
+    + card(`<h2>Already have a league code?</h2>${button('Enter My Code', 'connect', '', { plain: true })}`);
+}
+
+/** The shimmer over the course photo: 40 straight lines and 40 rippled ones. Same settings as the app's `Moire`. */
+function drawMoire(canvas) {
+  const { clientWidth: w, clientHeight: h } = canvas, scale = Math.max(2, devicePixelRatio), gap = h / 40;
+  if (!w || canvas.dataset.size === `${w}x${h}`) return;
+  canvas.dataset.size = `${w}x${h}`;
+  canvas.width = w * scale; canvas.height = h * scale;
+  const c = canvas.getContext('2d');
+  c.scale(scale, scale);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
+  c.globalCompositeOperation = 'multiply';
+  c.strokeStyle = 'rgb(173 173 173)'; c.lineWidth = gap / 2;
+  for (const isRippled of [false, true]) {
+    c.beginPath();
+    for (let line = -3; line < 43; line++) {
+      const base = (line + 0.5) * gap;
+      for (let x = 0; x <= w + 3; x += 3) {
+        const y = base + (isRippled ? Math.sin(Math.hypot(x - w / 2, base - h / 2) / (w * 0.3) * 2 * Math.PI) * gap * 1.5 : 0);
+        x ? c.lineTo(x, y) : c.moveTo(x, y);
+      }
+    }
+    c.stroke();
+  }
+}
+
+// MARK: League and tournaments
+
+function weekBoard() {
+  const e = weeks[state.week];
+  const step = (by, mark, name) => `<button ${act('week', by)} aria-label="${name}"${weeks[state.week + by] ? '' : ' disabled'}>${icon(mark, 28, 3)}</button>`;
+  return `<div class="week">${step(-1, 'back', 'Previous week')}<div><h2 class="t1">${e.name}</h2><p>${monthDay(e.date)}</p></div>${step(1, 'forward', 'Next week')}</div>
+    <h2>Team matches</h2>${e.matchups.map(m => matchCard(e, m)).join('')}<h2>Best scores</h2>${leaderboard(e, 'net')}`;
+}
+
+function matchCard(e, m) {
+  const r = store.result(e, m);
+  if (!r) {
+    const missing = inMatch(m).filter(id => !store.card(e, id).submittedAt).map(first);
+    return card(`<h3>${m.home.name} vs. ${m.away.name}</h3><p>Waiting for scores from ${esc(list(missing))}</p>`);
+  }
+  const team = (name, points, other) => `<p class="team${points > other ? ' won' : ''}"><span>${name}${points > other ? `${check(20)}<span class="hide">Winner</span>` : ''}</span><b>${pointsLabel(points)}</b></p>`;
+  const holes = n => (n === 1 ? '1 hole' : `${n} holes`);
+  const explain = l => {
+    const home = l.home ? first(l.home) : m.home.name, away = l.away ? first(l.away) : m.away.name, all = l.home ? '' : ' in all';
+    if (l.homePoints === l.awayPoints) return `${home} and ${away} each won ${holes(l.homeScore)}${all}. Half a point each.`;
+    const [winner, loser, best, other] = l.homePoints ? [home, away, l.homeScore, l.awayScore] : [away, home, l.awayScore, l.homeScore];
+    return `${winner} won ${holes(best)}${all} and ${loser} won ${other}. 1 point.`;
+  };
+  return card(`${team(m.home.name, r.homePoints, r.awayPoints)}${team(m.away.name, r.awayPoints, r.homePoints)}
+    <details><summary>How the points were won${icon('expand', 20, 2.5)}</summary>${r.lines.map(l => `<p>${explain(l)}</p>`).join('')}${store.strokeNotes(e, m).map(n => `<p class="soft">${n}</p>`).join('')}</details>`);
+}
+
+const seasonBoard = () => `<p>Teams are ranked by points. A match is worth up to 3 points: 1 for each golfer who wins more holes than their opponent, and 1 for the team that wins more holes in all. A tie is worth half a point each.</p>
+  ${store.standings.map(r => `<div class="card place"><b class="t1">${r.place}</b><div><b class="t3">${r.team.name}</b><p class="soft">${r.record}</p></div><div class="points"><b class="t1">${pointsLabel(r.points)}</b><p class="callout">${r.points > 0 && r.points <= 1 ? 'point' : 'points'}</p></div></div>`).join('')}`;
+
+function leaderboard(e, ranking) {
+  const rows = store.leaderboard(e, ranking), isNet = ranking === 'net';
+  return `<p>${isNet ? 'Net means total strokes minus handicap strokes. Lowest wins.' : 'Gross means total strokes, with no handicap. Lowest wins.'}</p>
+    ${rows.length ? '' : card('<p class="t3">No scores have been submitted yet.</p>')}${rows.map(r => {
+    const par = parFor(e, store.player(r.id));
+    const detail = isNet ? `${r.gross} strokes, ${r.handicap} handicap` : r.gross === par ? 'Even par' : `${toPar(r.gross, par)} to par`;
+    return `<div class="card place leader${r.id === store.userID ? ' mine' : ''}"><b class="t2">${r.place}</b><div><b class="t3">${esc(store.player(r.id).name)}</b><p class="soft">${detail}</p></div><b class="t1">${r[ranking]}</b></div>`;
+  }).join('')}`;
+}
+
+const sampleNote = () => label(info(18), 'Sample handicaps, not from GHIN', 'small');
+const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function playerRows() {
+  const found = store.myTournament.playerIDs.map(id => store.player(id)).filter(p => plain(p.name).includes(plain(state.find.trim())))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return found.map(p => {
+    const record = store.handicap(p.id);
+    return `<button class="card row" ${act('push', `player/${p.id}`)}><span><b class="t3">${p.name}</b><span class="soft">${record.roundsThisYear} rounds this year</span></span><span class="points"><b class="t2">${record.index.toFixed(1)}</b><span class="callout">handicap</span></span></button>`;
+  }).join('') || '<p class="t3">No player with that name.</p>';
+}
+
+function playerDetail(id) {
+  const r = store.handicap(id);
+  if (!r) return '<h2>No handicap yet</h2><p class="t3">Your handicap and recent rounds will show here.</p>';
+  const fact = (name, value) => `<p class="fact">${name}<b>${value}</b></p>`;
+  return `<p class="t3">${store.team(id)?.name ?? 'Not in a league'}</p>
+    ${card(fact('Handicap', r.index.toFixed(1)) + fact('Lowest this year', r.lowIndex.toFixed(1)) + fact('Rounds this year', r.roundsThisYear), 'lines')}
+    <h2>Recent rounds</h2>${r.recentRounds.map(x => `<div class="card row"><span><b class="t3">${x.courseName}</b><span>${monthDay(x.date)}</span></span><b class="t3">${x.score}&nbsp; (${toPar(x.score, x.par)})</b></div>`).join('')}${sampleNote()}`;
+}
+
+const TOPICS = {
+  matchPlay: ['How match play works', 'Each team has an A player and a B player. The A players play each other, and so do the B players.', "The lower score on a hole wins that hole. The score on every other hole doesn't matter.", 'Whoever wins more holes wins the match and 1 point.', 'The team that wins more holes in all, adding both golfers together, gets 1 more point.', 'If either one is tied, each side gets half a point.'],
+  strokes: ['How handicap strokes work', 'The golfer with the higher handicap gets strokes from their opponent.', 'For 9 holes, it is about half the difference between their handicaps. With 12.1 and 8.3, the 12.1 golfer gets 2 strokes.', 'The strokes go on the hardest holes. Every course ranks its holes from hardest to easiest, called the stroke index.', "On a stroke hole, 1 is taken off that golfer's score. A 5 counts as a 4."],
+  keeping: ['Keeping score', 'Count every swing at the ball, plus any penalty strokes.', 'Each hole starts at par. Tap + or − to match what you made.', 'After the last hole, check your card and submit it.'],
+  dots: ['What the dots mean', 'Each golfer has one dot for every hole.', 'Green: won the hole. X: lost the hole. Gray: tied, or still being played.', 'Handicap strokes are already counted.', 'The highest score you can enter on a hole is double par.'],
+  scorecard: ['Reading the scorecard', 'Green: that golfer won the hole.', 'Circle: 1 under par. Two circles: 2 or more under.', 'Square: 1 over par. Two squares: 2 or more over.', 'A small dot: that golfer gets a handicap stroke there.', "HCP ranks the holes from hardest (1) to easiest (18). M and F are men's and women's par."],
+  tournament: ['How the tournament works', 'Everyone plays 18 holes on their own score.', 'Net uses your handicap. Gross does not. The lowest score leads each list.'],
+  handicap: ['What is a handicap?', 'It is a number that lets golfers of different skill play a fair match.', 'A higher handicap gets more strokes taken off its score.', "Tap Search to see anyone's handicap and how often they play."],
+};
+const rules = e => (e.kind === 'league' ? ['matchPlay', 'strokes', 'keeping', 'dots', 'scorecard', 'handicap'] : ['keeping', 'tournament', 'handicap'])
+  .map(key => { const [title, ...lines] = TOPICS[key]; return card(`<h2>${title}</h2>${lines.map(l => `<p class="t3">${l}</p>`).join('')}`); }).join('');
+
+// MARK: Scoring
+
+const scoringHeader = () => `<header class="scoring-bar"><button ${act('back')} aria-label="Back"><i>${icon('left', 18, 1.5)}</i></button><div><h1>${league.name}</h1><p>Match Play</p></div><button class="green" ${act('rules')} aria-label="Rules"><i>${icon('rules', 18, 1.5)}</i></button></header>`;
+
+const parOf = (s, id, hole) => parsFor(s.event, store.player(id))[hole];
+/** "Par 4", or both when men's and women's par differ and the group plays both. */
+function parLabel(s, hole) {
+  const pars = [['mens', 'M'], ['womens', 'F']].flatMap(([tees, letter]) => {
+    const id = s.ids.find(p => store.player(p).tees === tees);
+    return id ? [[parOf(s, id, hole), letter]] : [];
+  });
+  return `Par ${new Set(pars.map(p => p[0])).size > 1 ? pars.map(([par, letter]) => `${par} (${letter})`).join(', ') : pars[0][0]}`;
+}
+const unsaved = s => holesOf(s.event).map((_, i) => i).filter(i => s.ids.some(id => store.card(s.event, id).strokes[i] == null));
+/** The next hole, or null for the review once no other hole is missing. */
+function nextHole(s) {
+  const missed = unsaved(s).find(i => i !== s.hole);
+  return missed == null ? null : s.hole < s.event.holeCount - 1 ? s.hole + 1 : missed;
+}
+function showHole(s, hole) {
+  s.hole = hole;
+  s.strokes = Object.fromEntries(s.ids.map(id => [id, s.drafts[hole]?.[id] ?? store.card(s.event, id).strokes[hole] ?? parOf(s, id, hole)]));
+  s.isReviewing = false;
+}
+function openScoring(event, ids) {
+  const s = { view: 'score', event, ids, isLeague: event.kind === 'league', drafts: {}, isReviewing: false };
+  const hole = unsaved(s)[0];
+  if (hole == null) s.isReviewing = true; else showHole(s, hole);
+  return s;
+}
+
+const stepButton = (id, by, off) => `<button class="step" ${act('stroke', `${id}/${by}`)}${off ? ' disabled' : ''} aria-label="One ${by > 0 ? 'more' : 'less'} stroke for ${esc(store.player(id).name)}"><i>${icon(by > 0 ? 'plus' : 'minus', 22, 2)}</i></button>`;
+const strokeCount = (s, id) => `<output aria-label="${esc(store.player(id).name)}, ${s.strokes[id]} strokes">${s.strokes[id]}</output>`;
+
+function leagueEntry(s) {
+  const e = s.event, holes = holesOf(e), next = nextHole(s);
+  const groups = pairings(store.matchup(e, s.ids[0])).map(p => [p.home, p.away].filter(id => s.ids.includes(id))).filter(g => g.length);
+  const row = id => {
+    const outcomes = store.outcomes(e, id), count = what => outcomes.filter(o => o === what).length, given = store.strokesReceived(e, id)[s.hole];
+    const spoken = count('won') + count('lost') + count('tied') ? `Holes won ${count('won')}, lost ${count('lost')}, tied ${count('tied')}` : `${count('played')} holes played`;
+    return `<div class="golfer">${avatar(id, 40)}<div class="who"><b>${esc(first(id))}</b><span class="dots" role="img" aria-label="${spoken}">${outcomes.map((o, i) => `<i class="${o === 'notPlayed' && i === s.hole ? 'played' : o}">${o === 'lost' ? icon('close', 9, 5) : ''}</i>`).join('')}</span>
+      ${given ? `<span class="gets">Gets ${given === 1 ? 'a stroke' : `${given} strokes`}</span>` : ''}</div>
+      ${stepButton(id, -1, s.strokes[id] <= 1)}${strokeCount(s, id)}${stepButton(id, 1, s.strokes[id] >= parOf(s, id, s.hole) * 2)}</div>`;
+  };
+  return {
+    top: scoringHeader(), cls: 'scoring entry', key: `hole${s.hole}`,
+    body: `<div class="holes"><button ${act('previousHole')} ${s.hole ? `aria-label="Back to Hole ${holes[s.hole - 1].number}"` : 'class="off" disabled'}>${icon('left', 16, 1.5)}Hole ${holes[Math.max(0, s.hole - 1)].number}</button>
+      <div aria-live="polite"><h2>Hole ${holes[s.hole].number}</h2><p>${parLabel(s, s.hole)}</p></div>
+      <button ${act('nextHole')} aria-label="${next == null ? 'Review Scores' : `Go to Hole ${holes[next].number}`}">${next == null ? 'Review' : `Hole ${holes[next].number}`}${icon('right', 16, 1.5)}</button></div>
+      ${saveError()}${groups.map(g => `<div class="pair">${g.map(row).join('')}</div>`).join('<hr>')}
+      <button class="view-card" ${act('scorecard')}>${icon('scorecard', 20, 1.5)}View Scorecard</button>`,
+  };
+}
+
+const coverBar = e => `<header class="bar"><button class="glass" ${act('back')}>Close</button><h1>${e.name}</h1><button class="glass" ${act('rules')}>Rules</button></header>`;
+
+function tournamentEntry(s) {
+  const holes = holesOf(s.event), next = nextHole(s), id = s.ids[0];
+  return {
+    top: coverBar(s.event), cls: 'pushed', key: `hole${s.hole}`,
+    body: `<div class="hole-title" aria-live="polite"><h2 class="huge">Hole ${holes[s.hole].number}</h2><p class="t2 semi soft">${parLabel(s, s.hole)}</p></div>
+      <div class="card solo"><div><b class="t3">${esc(store.player(id).name)}</b><p class="soft">${holeName(s.strokes[id], parOf(s, id, s.hole))}</p></div>${stepButton(id, -1, s.strokes[id] <= 1)}${strokeCount(s, id)}${stepButton(id, 1, s.strokes[id] >= 15)}</div>
+      <p class="callout soft center">Scores start at par. Tap + or − to change them.</p>${saveError()}`,
+    bottom: `${s.hole ? button(`Previous Hole (${holes[s.hole - 1].number})`, 'previousHole', '', { plain: true }) : ''}${button(next == null ? 'Review Scores' : `Go to Hole ${holes[next].number}`, 'nextHole')}`,
+  };
+}
+
+function review(s) {
+  const cards = s.ids.map(id => ({ id, strokes: store.card(s.event, id).strokes }));
+  return {
+    top: s.isLeague ? scoringHeader() : coverBar(s.event), cls: s.isLeague ? 'scoring' : 'pushed', key: 'review',
+    body: `<h2 class="huge">Check your scores</h2>${card(cards.map(({ id, strokes }) => {
+      const gross = strokes.includes(null) ? null : strokes.reduce((a, b) => a + b, 0);
+      return `<p class="fact">${esc(store.player(id).name)}<b>${gross == null ? '' : `${gross}&nbsp; (${toPar(gross, parFor(s.event, store.player(id)))})`}</b></p>`;
+    }).join(''))}<p class="headline">Tap a hole to fix it</p>
+      ${holesOf(s.event).map((h, i) => `<button class="card review" ${act('fixHole', i)}><span class="t3"><b>Hole ${h.number}</b> <span class="soft">${parLabel(s, i)}</span>${icon('pencil', 20)}</span><span class="semi">${cards.map(c => `<span>${esc(first(c.id))} ${c.strokes[i] ?? '–'}</span>`).join('')}</span></button>`).join('')}`,
+    bottom: button('Submit final scores', 'submit', '', { off: unsaved(s).length > 0 }),
+  };
+}
+
+// MARK: Sheets
+
+function scorecard(s) {
+  const e = s.event, m = store.matchup(e, s.ids[0]), holes = holesOf(e);
+  const named = id => `${esc(first(id))} (${store.handicap(id).index.toFixed(1)})`, strokes = n => (n === 1 ? '1 Stroke' : `${n} Strokes`);
+  const total = list => list.reduce((a, b) => a + b, 0);
+  const line = (title, values, end, extra = '') => `<div class="line ${extra}"><span>${title}</span>${values.map(v => `<span>${v}</span>`).join('')}<b>${end}</b></div>`;
+  const parLines = tees => {
+    const pars = holes.map(h => (tees === 'womens' ? h.womensPar : h.par));
+    return line(tees === 'womens' ? 'HCP (F)' : 'HCP', holes.map(h => h.strokeIndex), '') + line(tees === 'womens' ? 'Par (F)' : 'Par (M)', pars, total(pars));
+  };
+  const scores = (id, side) => {
+    const mine = store.card(e, id).strokes, pars = parsFor(e, store.player(id)), outcomes = store.outcomes(e, id), given = store.strokesReceived(e, id), saved = mine.filter(x => x != null);
+    const cells = mine.map((x, i) => {
+      const over = (x ?? pars[i]) - pars[i];
+      return `<i class="mark${outcomes[i] === 'won' ? ' won' : ''}${over < 0 ? ' under' : over > 0 ? ' over' : ''}${Math.abs(over) > 1 ? ' double' : ''}">${x ?? ''}${given[i] ? `<em>${'<u></u>'.repeat(given[i])}</em>` : ''}</i>`;
+    });
+    const spoken = saved.length ? `${mine.flatMap((x, i) => (x == null ? [] : [`hole ${holes[i].number}, ${x}${given[i] ? ` with ${strokes(given[i])}` : ''}${outcomes[i] === 'won' ? ', won' : ''}`])).join('; ')}. Total ${total(saved)}` : 'no scores yet';
+    return `<div role="img" aria-label="${esc(first(id))}: ${spoken}">${line(esc(first(id)), cells, saved.length ? total(saved) : '', `scores ${side}`)}</div>`;
+  };
+  const teesOf = p => [...new Set([store.player(p.home).tees, store.player(p.away).tees])];
+  return `<h2 class="card-title">${m.home.name} vs. ${m.away.name}</h2>
+    <div class="versus"><b>${m.home.name}</b><span></span><b>${m.away.name}</b>${pairings(m).map(({ home, away }) => {
+    const h = total(store.strokesReceived(e, home)), a = total(store.strokesReceived(e, away));
+    return `<span>${named(home)}</span><span class="${h ? 'to-home' : a ? 'to-away' : ''}">${icon('left', 14, 1.5)}${h + a ? strokes(h + a) : 'Even'}${icon('right', 14, 1.5)}</span><span>${named(away)}</span>`;
+  }).join('')}</div>
+    <div class="table">${line('HOLE', holes.map(h => h.number), 'Total', 'head')}${pairings(m).map((p, i, all) => `<div class="match">${teesOf(p).filter(t => !(i && teesOf(all[i - 1]).includes(t))).map(parLines).join('')}${scores(p.home, 'above')}${scores(p.away, 'below')}</div>`).join('')}</div>`;
+}
+
+/** Each sheet: its title, the button that closes it, and what it shows. */
+const sheets = {
+  scorecard: ({ session }) => ({ title: 'Scorecard', left: 'x', cls: 'white', body: scorecard(session) }),
+  rules: ({ event }) => ({ title: 'Rules', right: 'Done', large: true, body: rules(event) }),
+  player: ({ id }) => ({ title: store.player(id).name, right: 'Done', large: true, body: playerDetail(id) }),
+  profiles: () => ({
+    title: 'Demo Profiles', right: 'Done',
+    body: `<p class="t3">See the app as a different golfer. Each one keeps their own scores.</p>${profiles.map(p => `<button class="card row${p.id === store.profile?.id ? ' mine' : ''}" ${act('profile', p.id)} aria-pressed="${p.id === store.profile?.id}"><span><b class="t3">${p.name}</b><span class="soft">${p.summary}</span></span>${p.id === store.profile?.id ? check(24) : ''}</button>`).join('')}
+      ${button(`Start ${store.me.firstName} Over`, 'startOver', '', { plain: true })}`,
+  }),
+  connect: sheet => {
+    const m = store.currentWeek.matchups.find(x => inMatch(x).includes(store.userID));
+    const steps = {
+      code: () => `<h2 class="huge">Enter your league code</h2><p class="t3">Your league director sent it to you by text or email.</p>
+        <form id="code-form"><input class="card code" id="code" placeholder="League code" aria-label="League code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" value="${esc(sheet.code ?? '')}">
+        <div role="alert" id="code-problem"></div><button class="big" id="code-go"${sheet.code?.trim() ? '' : ' disabled'}>Find My League</button></form>${label(info(18), `Demo code: ${league.code}`, 'small')}`,
+      confirm: () => `<h2 class="huge">Is this you?</h2>${card(`<h3 class="t1">${esc(store.me.name)}</h3><p class="t3">Team: ${store.team(store.userID)?.name}</p><p class="t3">${league.name}</p>`)}
+        ${button("Yes, That's Me", 'connectStep', 'done')}${button("No, That's Not Me", 'connectStep', 'notListed', { plain: true })}`,
+      notListed: () => `<h2 class="huge">${league.name}</h2><p class="t3">You're not on this league's list yet. Ask ${league.director}, the league director, to add your name. Then enter the code again.</p>${button('OK', 'back')}`,
+      done: () => `<h2 class="huge connected">${check(32)}You're connected</h2><h2>Your next match</h2>${m ? card(`<h2>${m.home.name} vs. ${m.away.name}</h2><p>${longDay(store.currentWeek.date)}<br>${store.currentWeek.course.name}, 9 holes</p>`) : ''}${button('Done', 'back')}`,
+    };
+    return { title: 'Connect', left: sheet.step === 'done' ? '' : 'Close', body: steps[sheet.step]() };
+  },
+};
+
+// MARK: Drawing
+
+const layers = {};
+function buildApp() {
+  app.innerHTML = `<div id="tabs">${Object.keys(state.stacks).map(t => `<section class="pane" data-tab="${t}"></section>`).join('')}</div>
+    <div id="search-back" hidden><button ${act('closeSearch')} aria-label="Close search"></button></div><div id="drawer" hidden></div>
+    <nav id="tabbar" aria-label="Main"><div class="tab-group">${['home', 'league', 'tournaments', 'settings'].map(t => `<button ${act('tab', t)}>${icon(t, 24, 1)}<span>${t[0].toUpperCase()}${t.slice(1)}</span></button>`).join('')}</div>
+      <button class="search-button" ${act('search')} aria-label="Search">${icon('search', 24, 1.5)}</button>
+      <button class="search-return" ${act('closeSearch')} aria-label="Close search"></button>
+      <form class="search-field" role="search">${icon('search', 20, 2)}<input id="search" type="search" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" enterkeyhint="search"></form>
+      <button class="search-x" ${act('closeSearch')} aria-label="Close">${icon('close', 24, 2)}</button></nav>
+    <div id="cover"></div><div id="sheet"></div><div id="alert"></div>`;
+  for (const id of ['tabs', 'search-back', 'drawer', 'tabbar', 'cover', 'sheet', 'alert']) layers[id] = document.getElementById(id);
+}
+
+/** Fills a page in place, keeping how far it was scrolled unless it now shows something else. */
+function fill(el, { top = '', body, bottom = '', cls = '', key = '' }) {
+  if (!el.firstChild) el.innerHTML = '<div class="top"></div><div class="scroll"><div class="content"></div></div><div class="bottom"></div>';
+  const [topEl, scroll, bottomEl] = el.children;
+  el.className = `page ${cls}${el.classList.contains('entering') ? ' entering' : ''}`;
+  topEl.innerHTML = top; scroll.firstChild.innerHTML = body; bottomEl.innerHTML = bottom;
+  if (el.dataset.key !== key) scroll.scrollTop = 0;
+  el.dataset.key = key;
+}
+
+/** Draws a stack of pages, sliding in any page that was just opened. */
+function drawStack(root, stack) {
+  for (const old of [...root.children]) if (!stack.some(entry => entry.el === old)) old.remove();
+  stack.forEach((entry, i) => {
+    if (!entry.el) {
+      entry.el = document.createElement('div');
+      if (i > 0 || root === layers.cover) {
+        entry.el.className = 'entering';
+        entry.el.addEventListener('animationend', () => entry.el.classList.remove('entering'), { once: true });
+      }
+      root.append(entry.el);
+    }
+    entry.el.hidden = i < stack.length - 1;
+    if (!entry.el.hidden) fill(entry.el, views[entry.view](entry));
+  });
+}
+
+const stack = () => state.stacks[state.tab];
+
+function render() {
+  const active = document.activeElement, focus = active?.dataset?.a ? `[data-a="${active.dataset.a}"][data-v="${CSS.escape(active.dataset.v)}"]` : null;
+  for (const pane of layers.tabs.children) pane.hidden = pane.dataset.tab !== state.tab;
+  drawStack($(`[data-tab="${state.tab}"]`, layers.tabs), stack());
+  drawStack(layers.cover, state.cover ? [state.cover] : []);
+  layers.cover.hidden = !state.cover;
+  for (const b of layers.tabbar.querySelectorAll('[data-a="tab"]')) b.toggleAttribute('aria-current', b.dataset.v === state.tab);
+  drawSheet(); drawAlert(); drawSearch();
+  // Only the front layer can be reached.
+  const front = state.alert ? 'alert' : state.sheet ? 'sheet' : state.cover ? 'cover' : null;
+  for (const [name, el] of Object.entries(layers)) el.inert = front ? name !== front : name === 'tabs' && !!state.search;
+  document.querySelectorAll('.photo canvas').forEach(drawMoire);
+  if (focus && !document.contains(active)) document.querySelector(focus)?.focus({ preventScroll: true });
+  holdHistory();
+}
+
+let returnFocus = null;
+function drawSheet() {
+  const root = layers.sheet, sheet = state.sheet;
+  if (!sheet) {
+    if (root.firstChild && !root.classList.contains('closing')) {
+      root.classList.add('closing');
+      const finish = () => { if (!state.sheet) { root.replaceChildren(); root.classList.remove('closing'); } };
+      setTimeout(finish, lessMotion.matches ? 0 : 300);
+      if (returnFocus?.isConnected) requestAnimationFrame(() => returnFocus.focus({ preventScroll: true }));
+    }
+    return;
+  }
+  const { title, left, right, large, cls = '', body } = sheets[sheet.name](sheet);
+  const close = text => (text === 'x' ? `<button class="glass round" ${act('back')} aria-label="Close">${icon('close', 22)}</button>` : text ? `<button class="glass" ${act('back')}>${text}</button>` : '<span></span>');
+  if (!sheet.el) {
+    root.classList.remove('closing');
+    root.innerHTML = `<div class="dim" ${act('back')}></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1"></div>`;
+    sheet.el = root.lastChild;
+    requestAnimationFrame(() => { if (state.sheet === sheet && !sheet.el.contains(document.activeElement)) sheet.el.focus({ preventScroll: true }); });
+  }
+  const scrolled = $('.scroll', sheet.el)?.scrollTop ?? 0;
+  sheet.el.className = `sheet ${cls}`;
+  sheet.el.innerHTML = `<div class="grabber"></div><header>${close(left)}<h1${large ? ' class="hide"' : ''}>${esc(title)}</h1>${close(right)}</header><div class="scroll"><div class="content">${large ? `<h1 class="large">${esc(title)}</h1>` : ''}${body}</div></div>`;
+  $('.scroll', sheet.el).scrollTop = sheet.step === sheet.shown ? scrolled : 0;
+  sheet.shown = sheet.step;
+}
+
+function drawAlert() {
+  const a = state.alert;
+  if (!a) { layers.alert.replaceChildren(); return; }
+  if (layers.alert.firstChild) return;
+  layers.alert.innerHTML = `<div class="dim"></div><div class="alert" role="alertdialog" aria-modal="true" aria-labelledby="alert-title" aria-describedby="alert-text"><h2 id="alert-title">${esc(a.title)}</h2><p id="alert-text">${esc(a.text)}</p>
+    <div><button ${act('back')}>${a.no}</button><button class="${a.isRisky ? 'risky' : 'yes'}" ${act('confirm')}>${a.yes}</button></div></div>`;
+  $('.alert button', layers.alert).focus({ preventScroll: true });
+}
+
+// MARK: Search
+
+function drawSearch() {
+  const search = state.search, bar = layers.tabbar;
+  bar.classList.toggle('searching', !!search);
+  bar.classList.toggle('typing', !!search?.isTyping);
+  layers['search-back'].hidden = !search;
+  bar.hidden = !!state.cover;
+  if (search) $('.search-return', bar).innerHTML = icon(state.tab, 24, 1);
+  for (const el of bar.querySelectorAll('.tab-group, .search-button')) el.inert = !!search;
+  for (const el of bar.querySelectorAll('.search-return, .search-field')) el.inert = !search;
+  $('.search-x', bar).inert = !search?.isTyping;
+  const query = plain(search?.query.trim() ?? ''), drawer = layers.drawer;
+  drawer.hidden = !query;
+  if (!query) return;
+  const hasWord = text => plain(text).startsWith(query) || plain(text).includes(` ${query}`);
+  const team = p => store.team(p.id)?.name ?? 'Not in a league';
+  const all = [...store.players].sort((a, b) => a.name.localeCompare(b.name)), byName = all.filter(p => hasWord(p.name));
+  const found = [...byName, ...all.filter(p => !byName.includes(p) && hasWord(team(p)))];
+  const event = store.myTournament && hasWord(`${store.myTournament.name} Tournament`) ? store.myTournament : null;
+  const row = (mark, title, detail, action, value) => `<button ${act(action, value)}>${mark}<span><b class="t3">${title}</b><span class="soft">${detail}</span></span></button>`;
+  drawer.innerHTML = `<h2 class="headline soft">Suggestions</h2>${event ? row(flagIcon, event.name, 'Tournament', 'openTournament') : ''}${found.map(p => row(personIcon, p.name, team(p), 'openPlayer', p.id)).join('')}
+    ${event || found.length ? '' : `<p class="t3" role="status">${store.isNew ? 'Join a league to search for its players.' : `Nothing matches “${esc(search.query.trim())}”.`}</p>`}`;
+}
+
+function closeSearch() {
+  state.search = null;
+  const field = $('#search');
+  field.value = ''; field.blur();
+}
+
+// MARK: Going back
+
+/** Closes whatever is in front. Used by back buttons, Escape and the browser's own Back button. */
+function goBack() {
+  if (state.alert) state.alert = null;
+  else if (state.sheet) {
+    // As in the app, the league appears once the sheet closes.
+    if (state.sheet.name === 'connect' && state.sheet.step === 'done') store.connect();
+    state.sheet = null;
+  } else if (state.cover) state.cover = null;
+  else if (state.search) closeSearch();
+  else if (state.tab === 'league' && stack().length > 1) finishLeagueRound();
+  else if (stack().length > 1) stack().pop();
+  else return false;
+  return true;
+}
+const canGoBack = () => !!(state.alert || state.sheet || state.cover || state.search || stack().length > 1);
+/** Back to Home, where the round was started. */
+function finishLeagueRound() { state.stacks.league.length = 1; state.tab = 'home'; }
+
+/** Keeps one spare step in the browser's history while there is something to close, so Back closes it instead of leaving. */
+let isHolding = false;
+function holdHistory() {
+  if (canGoBack() && !isHolding) { history.pushState({ hold: true }, ''); isHolding = true; }
+}
+window.addEventListener('popstate', () => {
+  if (!isHolding) return;
+  isHolding = false;
+  if (goBack()) render(); else history.back();
+});
+
+// MARK: Taps
+
+const push = path => { const [view, id] = path.split('/'); stack().push({ view, id }); };
+const openSheet = sheet => { returnFocus = document.activeElement; state.sheet = sheet; };
+const session = () => state.cover ?? stack().at(-1);
+
+function play(id) {
+  const e = eventByID(id), status = store.status(e);
+  if (e.kind !== 'league') { state.cover = openScoring(e, status.playerIDs); return; }
+  const open = state.stacks.league;
+  if (open.length === 1) {
+    open.push(status.is === 'underway' || status.playerIDs.length === 1 ? openScoring(e, status.playerIDs) : { view: 'whoIsPlaying', id });
+  }
+  state.tab = 'league';
+}
+
+const actions = {
+  back: goBack,
+  tab: tab => { if (state.tab === tab && tab !== 'league') stack().length = 1; state.tab = tab; },
+  push,
+  play,
+  week: by => { state.week += Number(by); },
+  leagueSection: v => { state.leagueSection = v; }, tourSection: v => { state.tourSection = v; }, ranking: v => { state.ranking = v; },
+  request: name => store.toggleRequest(name),
+  profiles: () => openSheet({ name: 'profiles' }),
+  connect: () => openSheet({ name: 'connect', step: 'code' }),
+  connectStep: step => { state.sheet.step = step; },
+  rules: () => openSheet({ name: 'rules', event: session().event ?? eventByID(session().id) }),
+  scorecard: () => openSheet({ name: 'scorecard', session: session() }),
+  profile: id => { if (id !== store.profile?.id) start(new Store(id, { storage })); else state.sheet = null; },
+  startOver: () => {
+    const name = store.me.firstName;
+    state.alert = {
+      title: `Start ${name} over?`, text: `This erases the scores and league requests saved as ${name} in this browser. It cannot be undone.`, yes: 'Start Over', no: 'Cancel', isRisky: true,
+      then: () => { store.erase(); start(new Store(store.profile?.id, { name: store.me.name, storage })); },
+    };
+  },
+  confirm: () => { const { then } = state.alert; state.alert = null; then(); },
+  scoreFor: who => {
+    const e = eventByID(stack().at(-1).id);
+    stack().splice(-1, 1, openScoring(e, who === 'me' ? [store.userID] : store.status(e).playerIDs));
+    stack().at(-1).el = null;
+  },
+  stroke: v => { const [id, by] = v.split('/'); session().strokes[id] += Number(by); },
+  previousHole: () => { const s = session(); s.drafts[s.hole] = s.strokes; showHole(s, s.hole - 1); },
+  nextHole: () => {
+    const s = session(), next = nextHole(s);
+    store.saveHole(s.event, s.hole, s.strokes);
+    delete s.drafts[s.hole];
+    if (next == null) s.isReviewing = true; else showHole(s, next);
+  },
+  fixHole: hole => showHole(session(), Number(hole)),
+  submit: () => {
+    const s = session();
+    state.alert = {
+      title: 'Submit final scores?', text: "Everyone will see them on the leaderboard. You can't change them after this.", yes: 'Submit', no: 'Keep checking',
+      then: () => { if (store.submit(s.event, s.ids) && !store.saveError) { if (s.isLeague) finishLeagueRound(); else state.cover = null; } },
+    };
+  },
+  search: () => { state.search = { query: '', isTyping: false }; if (!isPhone.matches) requestAnimationFrame(() => $('#search').focus()); },
+  closeSearch,
+  openTournament: () => { closeSearch(); state.tab = 'tournaments'; },
+  openPlayer: id => openSheet({ name: 'player', id }),
+};
+
+app.addEventListener('click', event => {
+  const el = event.target.closest('[data-a]');
+  if (!el || el.disabled || splash) return;
+  actions[el.dataset.a](el.dataset.v);
+  render();
+});
+app.addEventListener('input', ({ target }) => {
+  if (target.id === 'search') { Object.assign(state.search, { query: target.value, isTyping: true }); drawSearch(); }
+  if (target.id === 'find') { state.find = target.value; $('#found').innerHTML = playerRows(); }
+  if (target.id === 'code') { state.sheet.code = target.value; $('#code-go').disabled = !target.value.trim(); $('#code-problem').textContent = ''; }
+});
+app.addEventListener('focusin', ({ target }) => { if (target.id === 'search' && state.search) { state.search.isTyping = true; drawSearch(); } });
+app.addEventListener('submit', event => {
+  event.preventDefault();
+  if (event.target.id === 'code-form') {
+    const clean = text => text.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (clean(state.sheet.code ?? '') === league.code) { state.sheet.step = store.isOnRoster ? 'confirm' : 'notListed'; render(); }
+    else $('#code-problem').innerHTML = label(warning, "That code didn't match a league. Check it and try again.");
+  }
+  if (event.target.id === 'login') submitLogIn();
+  if (event.target.matches('.search-field')) $('#search').blur();
+});
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !splash && goBack()) render(); });
+
+// MARK: Splash and log in
+
+const ACCOUNTS = 'sandbagger-v2/accounts';
+const accounts = () => { try { return JSON.parse(storage?.getItem(ACCOUNTS)) ?? {}; } catch { return {}; } };
+/** Never stores a typed password, only a scrambled form that can be compared. */
+async function scramble(password, salt) {
+  const text = new TextEncoder(), key = await crypto.subtle.importKey('raw', text.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: text.encode(salt), iterations: 200000 }, key, 256);
+  return btoa(String.fromCharCode(...new Uint8Array(bits)));
+}
+const demoNames = () => profiles.map(p => p.name.split(' ')[0].toLowerCase());
+
+/** Returns what went wrong, or nothing once the golfer is in. */
+async function enter(mode, name, password) {
+  const key = name.toLowerCase(), saved = accounts(), account = Object.hasOwn(saved, key) ? saved[key] : null;
+  const demo = profiles[demoNames().indexOf(key)];
+  if (mode === 'signUp') {
+    if (demo || account) return 'That username is taken. Try another one.';
+    const salt = crypto.randomUUID();
+    try { storage.setItem(ACCOUNTS, JSON.stringify({ ...saved, [key]: { name, salt, password: await scramble(password, salt) } })); }
+    catch { return 'Your account could not be saved in this browser.'; }
+    start(new Store(null, { name, storage }));
+  } else if (demo && password === PASSWORD) start(new Store(demo.id, { storage }));
+  else if (account && await scramble(password, account.salt) === account.password) start(new Store(null, { name: account.name, storage }));
+  else return "That username and password don't match. Check them and try again.";
+}
+
+/** The app as this golfer, from the beginning. */
+function start(next) {
+  store = next; state = freshState();
+  buildApp(); render();
+}
+
+let splash = null;
+let mode = 'logIn';
+const formHTML = () => `<div class="fields"><input id="username" placeholder="Username" aria-label="Username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
+    <input id="password" type="password" placeholder="Password" aria-label="Password" autocomplete="off" enterkeyhint="${mode === 'logIn' ? 'go' : 'next'}">
+    ${mode === 'signUp' ? '<input id="confirmation" type="password" placeholder="Confirm Password" aria-label="Confirm Password" autocomplete="off" enterkeyhint="go">' : ''}</div>
+  <div role="alert" id="problem"></div><button class="go" disabled>${mode === 'logIn' ? 'Log In' : 'Sign Up'}</button>
+  <button type="button" class="switch">${mode === 'logIn' ? 'New here? <b>Sign up</b>' : 'Have an account? <b>Log in</b>'}</button>
+  <p>${mode === 'logIn' ? `Demo: ${list(demoNames(), 'disjunction')}. Password: ${PASSWORD}` : "Demo: your account stays in this browser. Please don't use a real password."}</p>
+  <p class="preview-note">Web preview of the iPhone app. <a href="${CODE_URL}">View the Swift code</a></p>`;
+
+const loadImage = src => new Promise(done => { const i = new Image(); i.onload = () => i.decode().then(() => done(i), () => done(i)); i.onerror = () => done(null); i.src = src; });
+let ballDrop = [];
+
+async function openSplash() {
+  splash = document.createElement('div');
+  splash.className = 'splash';
+  splash.innerHTML = `<div class="picture"><div><img src="assets/splash.jpg" alt=""><canvas width="526" height="360"></canvas></div></div><div class="shade"></div>
+    <div class="log-in"><div><img class="logo" src="assets/logo.png" alt="Sandbagger"><form id="login" inert>${formHTML()}</form></div></div>`;
+  $('#screen').append(splash);
+  const form = $('#login', splash), logo = $('.logo', splash);
+  form.addEventListener('submit', event => { event.preventDefault(); submitLogIn(); });
+  form.addEventListener('input', () => { $('#problem').textContent = ''; $('.go', form).disabled = !isFilled(); });
+  form.addEventListener('click', event => {
+    if (!event.target.closest('.switch')) return;
+    const name = $('#username').value;
+    mode = mode === 'logIn' ? 'signUp' : 'logIn';
+    form.innerHTML = formHTML(); $('#username').value = name; $('#username').focus({ preventScroll: true });
+  });
+  await Promise.all([loadImage('assets/splash.jpg'), loadImage('assets/logo.png')]);
+  // Large and in the middle first, then up to its place above the form.
+  const area = $('.log-in > div', splash);
+  logo.style.transform = `translateY(${area.clientHeight / 2 - (logo.offsetTop + logo.offsetHeight / 2)}px) scale(${256 / logo.offsetHeight})`;
+  void logo.offsetWidth;
+  const quick = lessMotion.matches;
+  splash.classList.add('picture-in');
+  if (!quick) Promise.all(Array.from({ length: 46 }, (_, i) => loadImage(`assets/drop/ball-drop-${String(i).padStart(2, '0')}.jpg`))).then(frames => { if (frames.every(Boolean)) ballDrop = frames; });
+  await wait(quick ? 0.3 : 1.7);
+  splash.classList.add('logo-up'); logo.style.transform = '';
+  await wait(quick ? 0 : 0.7);
+  splash.classList.add('form-in'); form.inert = false;
+  if (!isPhone.matches) $('#username').focus({ preventScroll: true });
+}
+
+const field = id => $(`#${id}`, splash)?.value ?? '';
+const isFilled = () => !!(field('username').trim() && field('password') && (mode === 'logIn' || field('confirmation')));
+let isEntering = false;
+
+async function submitLogIn() {
+  if (!isFilled() || isEntering) return;
+  isEntering = true;
+  const problem = mode === 'signUp' && field('password') !== field('confirmation')
+    ? "The two passwords don't match. Type them again." : await enter(mode, field('username').trim(), field('password'));
+  if (problem) { isEntering = false; $('#problem').innerHTML = label(warning, problem); return; }
+  document.activeElement?.blur();
+  $('#login').inert = true; app.inert = true;
+  splash.classList.remove('form-in');
+  await wait(0.4);
+  if (ballDrop.length) {
+    const canvas = $('canvas', splash).getContext('2d');
+    await new Promise(done => {
+      let begin;
+      const draw = now => {
+        begin ??= now;
+        const frame = Math.floor((now - begin) / 1000 * 60);
+        canvas.drawImage(ballDrop[Math.min(frame, ballDrop.length - 1)], 0, 0, 526, 360);
+        if (frame < ballDrop.length) requestAnimationFrame(draw); else done();
+      };
+      requestAnimationFrame(draw);
+      setTimeout(done, 3000); // a hidden browser tab stops drawing
+    });
+    await wait(1.5);
+  }
+  splash.classList.add('fade-out'); document.documentElement.classList.remove('dark');
+  $('[name=theme-color]').content = '#F9F4F8';
+  await wait(0.5);
+  splash.remove(); splash = null; ballDrop = []; app.inert = false;
+}
+
+// MARK: The phone around it
+
+/** On a computer the phone shrinks to fit the window. On a phone the app fills the screen, above the keyboard. */
+function fit() {
+  const root = document.documentElement.style, view = window.visualViewport;
+  root.setProperty('--fit', Math.min(1, (innerHeight - 40) / 898));
+  root.setProperty('--height', `${view?.height ?? innerHeight}px`);
+  root.setProperty('--top', `${view?.pageTop ?? 0}px`);
+  $('#screen').classList.toggle('keyboard', isPhone.matches && !!view && innerHeight - view.height > 150);
+}
+fit();
+window.addEventListener('resize', fit);
+visualViewport?.addEventListener('resize', fit);
+visualViewport?.addEventListener('scroll', fit);
+const tick = () => { $('#clock').textContent = clock(new Date()).replace(/\s?[AP]M/, ''); };
+tick(); setInterval(tick, 10000);
+// Keeps the greeting and dates right when the page is opened again later.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !splash && !document.activeElement?.matches('input')) render(); });
+
+app.inert = false;
+openSplash();

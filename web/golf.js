@@ -1,0 +1,341 @@
+// The golf half of the web preview: sample data, scoring and saved scores. No screens.
+// A port of Sandbagger/Models, Scoring and Data. web/tests checks it against results exported from the Swift code.
+
+// MARK: Sample data
+
+const ROSTER = [
+  ['Aces', 'Michael Olivier', 'Sarah Chen'], ['Birdie Hunters', 'Tom Bradley', 'Anna Reyes'],
+  ['Pin Seekers', 'James Park', 'Lisa Morgan'], ['Green Jackets', 'Dave Wilson', 'Kate Nguyen'],
+  ['Fairway Finders', 'Carlos Rivera', 'Megan Brooks'], ['Mulligan Crew', 'Brian Stone', 'Kelly Watts'],
+  ['Cart Path Only', 'Sean Walsh', 'Erin Doyle'], ['Tin Cup', 'Cole Bennett', 'Sienna Flores'],
+];
+const INDEXES = [4.1, 12.4, 8.1, 15.2, 6.8, 18.3, 11.0, 22.5, 9.4, 14.0, 16.7, 25.1, 7.7, 19.6, 13.2, 28.4, 20.3, 17.5];
+
+const person = (id, name, tees = 'mens') => ({ id, name, tees, firstName: name.split(' ')[0] });
+/** The A player is first on each team and plays men's par. The B player plays women's. */
+const leaguePlayers = ROSTER.flatMap(([, a, b], i) => [person(`p${i * 2}`, a), person(`p${i * 2 + 1}`, b, 'womens')]);
+const everyone = [...leaguePlayers, person('p16', 'Walt Hayes'), person('p17', 'Jordan Ellis')];
+export const teams = ROSTER.map(([name], i) => ({ id: `t${i}`, name, playerIDs: [`p${i * 2}`, `p${i * 2 + 1}`] }));
+
+const PARS = [4, 5, 4, 3, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4];
+const WOMENS_PARS = [4, 4, 4, 3, 4, 4, 3, 4, 4, 4, 3, 5, 4, 4, 3, 4, 4, 4];
+const STROKE_INDEXES = [7, 3, 11, 15, 1, 9, 17, 5, 13, 8, 16, 2, 10, 4, 18, 6, 12, 14];
+const HOLES = PARS.map((par, i) => ({ number: i + 1, par, womensPar: WOMENS_PARS[i], strokeIndex: STROKE_INDEXES[i] }));
+const course = { name: 'Oakmont Valley GC', rating: 71.2, slope: 132 };
+
+export const league = { name: 'Oakmont Valley League', director: 'Pat Morgan', code: 'GOLF26' };
+export const localLeagues = [
+  ['Aurora After Work', 'Sam Ortiz', 'Cottonwood Creek GC', 'Aurora', 'Wednesdays, 5:00 PM', '9 holes, play your own score', 6],
+  ['Boulder Bend Scramble', 'Alex Kim', 'Boulder Bend GC', 'Boulder', 'Thursdays, 5:15 PM', '9 holes, four-player teams', 1],
+  ['Foothills Early Birds', 'Lee Harmon', 'Foothills Ridge GC', 'Golden', 'Fridays, 7:30 AM', '18 holes, ages 55 and up', 2],
+  ['Lakewood Nine and Dine', 'Chris Dunn', 'Pinehurst Links', 'Lakewood', 'Tuesdays, 5:30 PM', '9 holes, two-player teams', 4],
+  ['Prairie Wind New Golfers', 'Robin Vance', 'Prairie Wind GC', 'Broomfield', 'Mondays, 6:00 PM', '9 holes, beginners welcome', 8],
+].map(([name, director, courseName, city, schedule, format, spots]) => ({ name, director, courseName, city, schedule, format, spots }));
+
+const day = (offset, hour = 12, minute = 0) => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset, hour, minute);
+};
+const week = (number, pairs, extra = {}) => ({
+  id: `week${number}`, name: `Week ${number}`, kind: 'league', date: day((number - 4) * 7, 16, 10), course, holeCount: 9,
+  playerIDs: leaguePlayers.map(p => p.id),
+  matchups: pairs.map(([h, a]) => ({ id: `w${number}-${h}-${a}`, home: teams[h], away: teams[a] })), ...extra,
+});
+/** Weeks 1 to 3 are finished. Week 4 is the one to score. */
+export const weeks = [
+  week(1, [[0, 1], [2, 3], [4, 5], [6, 7]]), week(2, [[0, 2], [1, 3], [4, 6], [5, 7]]),
+  week(3, [[0, 3], [1, 2], [4, 7], [5, 6]]), week(4, [[0, 4], [1, 5], [2, 6], [3, 7]]),
+];
+const comingWeeks = [
+  week(5, [[0, 5], [1, 4], [2, 7], [3, 6]], { isBackNine: true, sideGame: 'Closest to the Pin on 11 & 15' }),
+  week(6, [[0, 6], [1, 7], [2, 4], [3, 5]], { sideGame: 'Longest Drive on 8' }),
+  week(7, [[0, 7], [1, 6], [2, 5], [3, 4]], { isBackNine: true, sideGame: 'Fewest Putts' }),
+];
+const tournament = {
+  id: 'classic', name: 'Sandbagger Classic', kind: 'tournament', date: day(0, 17, 30), course, holeCount: 18, matchups: [],
+  playerIDs: [...leaguePlayers.map(p => p.id).filter(id => id !== 'p2' && id !== 'p7'), 'p16'],
+};
+const events = [...weeks, tournament];
+
+export const profiles = [
+  ['leagueAndTournament', 'p0', 'In a league, with a tournament coming up'],
+  ['leagueOnly', 'p2', 'In a league, no tournament'],
+  ['justJoined', 'p7', 'Just joined a league, first time in the app'],
+  ['tournamentOnly', 'p16', 'Plays one tournament a year'],
+  ['looking', 'p17', 'Looking for a league to join'],
+].map(([id, playerID, summary]) => ({ id, playerID, summary, name: everyone.find(p => p.id === playerID).name }));
+
+// MARK: Scoring
+
+const sum = list => list.reduce((a, b) => a + b, 0);
+/** Swift rounds halves away from zero. `Math.round` rounds them up. */
+const round = x => Math.sign(x) * Math.round(Math.abs(x));
+
+export const holesOf = event => (event.isBackNine ? HOLES.slice(-event.holeCount) : HOLES.slice(0, event.holeCount));
+export const parsFor = (event, player) => holesOf(event).map(h => (player.tees === 'womens' ? h.womensPar : h.par));
+export const parFor = (event, player) => sum(parsFor(event, player));
+
+function courseHandicap(index, event) {
+  const full = round(index * course.slope / 113 + (course.rating - sum(PARS)));
+  return event.holeCount === 9 ? round(full / 2) : full;
+}
+
+export function toPar(score, par) {
+  const d = score - par;
+  return d === 0 ? 'E' : d > 0 ? `+${d}` : `${d}`;
+}
+
+export function holeName(strokes, par) {
+  if (strokes === 1) return 'Hole in one';
+  const d = strokes - par;
+  if (d <= -3) return 'Albatross';
+  return { '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' }[d] ?? `${d} over par`;
+}
+
+export function pointsLabel(points) {
+  const whole = Math.floor(points);
+  return points > whole ? (whole ? `${whole}½` : '½') : `${whole}`;
+}
+
+/** The higher handicap gets the difference, one stroke at a time, starting on the hardest hole being played. */
+function strokesFor(handicap, opponent, holes) {
+  const extra = Math.max(0, handicap - opponent);
+  return holes.map(hole => {
+    const harder = holes.filter(h => h.strokeIndex < hole.strokeIndex).length;
+    return Math.floor(extra / holes.length) + (harder < extra % holes.length ? 1 : 0);
+  });
+}
+
+/** A finished card. A small repeatable number generator keeps sample scores the same on every visit. */
+function finishedCard(event, playerID) {
+  const seat = everyone.findIndex(p => p.id === playerID);
+  let state = BigInt(seat * 31 + events.indexOf(event) * 101 + 7);
+  const next = limit => {
+    state = BigInt.asUintN(64, state * 6364136223846793005n + 1442695040888963407n);
+    return Number((state >> 33n) % BigInt(limit));
+  };
+  const strokes = parsFor(event, everyone[seat]);
+  const extra = courseHandicap(INDEXES[seat], event) + next(7) - 2;
+  for (let i = 0; i < extra; i++) strokes[next(strokes.length)] += 1;
+  return { strokes, submittedAt: event.date.toISOString() };
+}
+const finishedCards = Object.fromEntries(events.flatMap(e => e.playerIDs.map(id => [`${e.id}/${id}`, finishedCard(e, id)])));
+
+/** FAKE handicaps. Nothing here comes from GHIN. */
+function handicapRecord(seat) {
+  const index = INDEXES[seat];
+  return {
+    index, lowIndex: index - (seat % 4) * 0.6, change: [-0.2, 0.3, 0, -0.5][seat % 4], roundsThisYear: 5 + (seat * 7) % 23,
+    recentRounds: [0, 1, 2, 3, 4].map(i => ({
+      date: day(-(6 + i * 9), new Date().getHours(), new Date().getMinutes()),
+      courseName: i % 2 ? 'Pinehurst Links' : 'Oakmont Valley GC', par: 72,
+      score: 72 + round(index) + [2, 5, -1, 4, 7][(i + seat) % 5],
+    })),
+  };
+}
+
+export const list = (items, type = 'conjunction') => new Intl.ListFormat('en-US', { type }).format(items);
+export const pairings = m => m.home.playerIDs.map((home, i) => ({ home, away: m.away.playerIDs[i] }));
+export const inMatch = m => [...m.home.playerIDs, ...m.away.playerIDs];
+export const isOpenForScoring = event => day(0, 0) >= new Date(event.date.getFullYear(), event.date.getMonth(), event.date.getDate());
+
+// MARK: Store
+
+/** Everything the screens show for one golfer. Scores are kept only in this browser. */
+export class Store {
+  /** `name` is set only for someone who signed up. `storage` has localStorage's getItem, setItem and removeItem. */
+  constructor(profileID, { name, storage } = {}) {
+    this.profile = profiles.find(p => p.id === profileID) ?? null;
+    this.newGolfer = this.profile ? null : person('me', name ?? '');
+    this.userID = this.profile?.playerID ?? 'me';
+    this.storage = storage;
+    this.key = `sandbagger-v2/${this.profile ? profileID : `signedUp/${(name ?? '').toLowerCase()}`}`;
+    this.saveError = null;
+    this.cards = {};
+    this.isConnected = false;
+    this.requested = [];
+    try {
+      const saved = JSON.parse(storage?.getItem(this.key) ?? 'null');
+      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [] } = saved);
+    } catch {
+      this.saveError = 'Your saved scores could not be opened.';
+    }
+  }
+
+  save() {
+    try {
+      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested }));
+      this.saveError = null;
+    } catch {
+      this.saveError = 'Your scores could not be saved in this browser.';
+    }
+  }
+  erase() { try { this.storage?.removeItem(this.key); } catch { /* nothing was saved */ } }
+
+  player(id) { return id === 'me' && this.newGolfer ? this.newGolfer : everyone.find(p => p.id === id); }
+  team(id) { return teams.find(t => t.playerIDs.includes(id)); }
+  handicap(id) {
+    const seat = everyone.findIndex(p => p.id === id);
+    return seat < 0 ? null : handicapRecord(seat);
+  }
+  get me() { return this.player(this.userID); }
+
+  // Belonging
+  get isInLeague() { return ['leagueAndTournament', 'leagueOnly'].includes(this.profile?.id) || this.isConnected; }
+  get isOnRoster() { return leaguePlayers.includes(this.me); }
+  get isNew() { return !this.isInLeague && !this.myTournament; }
+  get myTournament() { return tournament.playerIDs.includes(this.userID) ? tournament : null; }
+  get currentWeek() { return weeks[weeks.length - 1]; }
+  get players() {
+    const entrants = this.myTournament?.playerIDs ?? [];
+    return everyone.filter(p => entrants.includes(p.id) || (this.isInLeague && leaguePlayers.includes(p)));
+  }
+  connect() { if (this.isOnRoster) { this.isConnected = true; this.save(); } }
+  toggleRequest(name) {
+    this.requested = this.requested.includes(name) ? this.requested.filter(n => n !== name) : [...this.requested, name];
+    this.save();
+  }
+
+  // Home
+  get upcoming() {
+    const all = [...(this.isInLeague ? [this.currentWeek, ...comingWeeks] : []), ...(this.myTournament ? [this.myTournament] : [])];
+    const open = all.filter(e => this.status(e).is !== 'done').sort((a, b) => a.date - b.date);
+    const isUnderway = e => this.status(e).is === 'underway';
+    return [...open.filter(isUnderway), ...open.filter(e => !isUnderway(e))];
+  }
+  get nextRound() {
+    return this.upcoming.filter(e => !this.card(e, this.userID).submittedAt).sort((a, b) => a.date - b.date)[0] ?? null;
+  }
+  get lastRound() {
+    const played = [...(this.isInLeague ? weeks : []), ...(this.myTournament ? [this.myTournament] : [])]
+      .map(e => this.card(e, this.userID)).filter(c => c.submittedAt)
+      .map(c => ({ score: sum(c.strokes), date: new Date(c.submittedAt) }));
+    return [...played, ...(this.handicap(this.userID)?.recentRounds ?? [])]
+      .reduce((best, r) => (!best || r.date >= best.date ? r : best), null);
+  }
+  matchup(event, id = this.userID) { return event.matchups.find(m => inMatch(m).includes(id)); }
+  opponent(event, id) {
+    const pair = this.matchup(event, id) && pairings(this.matchup(event, id)).find(p => p.home === id || p.away === id);
+    return pair ? (pair.home === id ? pair.away : pair.home) : null;
+  }
+  title(event) {
+    const m = this.matchup(event);
+    return m ? `${m.home.name} vs. ${m.away.name}` : event.name;
+  }
+
+  /** Whose scores this golfer still has to enter: `ready`, `underway` or `done`. */
+  status(event) {
+    const group = event.kind === 'league'
+      ? (this.matchup(event) ? inMatch(this.matchup(event)) : []) : event.playerIDs.filter(id => id === this.userID);
+    const open = group.filter(id => !this.card(event, id).submittedAt);
+    if (!open.length) return { is: 'done' };
+    const started = open.filter(id => this.card(event, id).strokes.some(s => s != null));
+    if (!started.length) return { is: 'ready', playerIDs: open };
+    const next = holesOf(event).find((_, i) => started.some(id => this.card(event, id).strokes[i] == null));
+    return { is: 'underway', playerIDs: started, nextHole: next?.number ?? null };
+  }
+
+  // Scorecards
+  card(event, id) {
+    const key = `${event.id}/${id}`;
+    const isOpen = event.id === 'week4' ? id === 'p11' || !!this.matchup(event) && inMatch(this.matchup(event)).includes(id)
+      : event.id === 'classic' && id === this.userID;
+    return this.cards[key] ?? (isOpen ? null : finishedCards[key])
+      ?? { strokes: Array(event.holeCount).fill(null), submittedAt: null };
+  }
+  /** Saves one hole for several golfers. Submitted cards are locked. */
+  saveHole(event, hole, strokes) {
+    for (const [id, value] of Object.entries(strokes)) {
+      const card = this.card(event, id);
+      if (!card.submittedAt) this.cards[`${event.id}/${id}`] = { ...card, strokes: card.strokes.with(hole, value) };
+    }
+    this.save();
+  }
+  /** Submits everyone's card together, or nothing if any hole is missing. */
+  submit(event, ids) {
+    const open = ids.filter(id => !this.card(event, id).submittedAt);
+    if (!open.length || open.some(id => this.card(event, id).strokes.includes(null))) return false;
+    for (const id of open) this.cards[`${event.id}/${id}`] = { ...this.card(event, id), submittedAt: new Date().toISOString() };
+    this.save();
+    return true;
+  }
+
+  // Results
+  leaderboard(event, ranking = 'net') {
+    const rows = event.playerIDs.map(id => ({ id, card: this.card(event, id) })).filter(r => r.card.submittedAt).map(({ id, card }) => {
+      const gross = sum(card.strokes), handicap = courseHandicap(INDEXES[everyone.findIndex(p => p.id === id)], event);
+      return { id, gross, handicap, net: gross - handicap };
+    });
+    // Same order as the app, which compares IDs as text when scores are equal.
+    rows.sort((a, b) => a[ranking] - b[ranking] || (a.id < b.id ? -1 : 1));
+    return rows.map(r => {
+      const same = rows.filter(o => o[ranking] === r[ranking]);
+      return { ...r, place: `${same.length > 1 ? 'T' : ''}${rows.indexOf(same[0]) + 1}` };
+    });
+  }
+  strokesReceived(event, id) {
+    const other = this.opponent(event, id);
+    if (!other) return Array(event.holeCount).fill(0);
+    return strokesFor(courseHandicap(this.handicap(id).index, event), courseHandicap(this.handicap(other).index, event), holesOf(event));
+  }
+  /** How this golfer did on each hole: won, lost, tied, played (nothing to compare yet) or notPlayed. */
+  outcomes(event, id) {
+    const other = this.opponent(event, id), mine = this.strokesReceived(event, id);
+    const theirs = other && this.card(event, other).strokes, given = other && this.strokesReceived(event, other);
+    return this.card(event, id).strokes.map((score, i) => {
+      if (score == null) return 'notPlayed';
+      if (theirs?.[i] == null) return 'played';
+      const difference = (score - mine[i]) - (theirs[i] - given[i]);
+      return difference < 0 ? 'won' : difference > 0 ? 'lost' : 'tied';
+    });
+  }
+  /** One point for each pair of golfers and one for the teams, or null until all four have submitted. */
+  result(event, matchup) {
+    if (inMatch(matchup).some(id => !this.card(event, id).submittedAt)) return null;
+    const lines = pairings(matchup).map(({ home, away }) => {
+      const outcomes = this.outcomes(event, home), count = what => outcomes.filter(o => o === what).length;
+      return { home, away, homeScore: count('won'), awayScore: count('lost') };
+    });
+    lines.push({ home: null, away: null, homeScore: sum(lines.map(l => l.homeScore)), awayScore: sum(lines.map(l => l.awayScore)) });
+    for (const l of lines) {
+      l.homePoints = l.homeScore === l.awayScore ? 0.5 : l.homeScore > l.awayScore ? 1 : 0;
+      l.awayPoints = 1 - l.homePoints;
+    }
+    return { lines, homePoints: sum(lines.map(l => l.homePoints)), awayPoints: sum(lines.map(l => l.awayPoints)) };
+  }
+  strokeNotes(event, matchup) {
+    return pairings(matchup).map(({ home, away }) => {
+      for (const [id, other] of [[home, away], [away, home]]) {
+        const strokes = this.strokesReceived(event, id), most = Math.max(...strokes);
+        if (!most) continue;
+        const on = count => {
+          const numbers = holesOf(event).filter((_, i) => strokes[i] === count).map(h => `${h.number}`);
+          return `${numbers.length === 1 ? 'hole' : 'holes'} ${list(numbers)}`;
+        };
+        const names = `${this.player(id).firstName} gets`, from = `from ${this.player(other).firstName}`;
+        if (strokes.every(s => s === most)) return `${names} ${most === 1 ? 'a stroke' : `${most} strokes`} ${from} on every hole.`;
+        if (most === 1) return `${names} a stroke ${from} on ${on(1)}.`;
+        return `${names} ${most} strokes ${from} on ${on(most)}, and ${most - 1} on the other holes.`;
+      }
+      return `${this.player(home).firstName} and ${this.player(away).firstName} play even. Nobody gets a stroke.`;
+    });
+  }
+  get standings() {
+    const table = teams.map(team => ({ team, points: 0, wins: 0, losses: 0, ties: 0 }));
+    for (const event of weeks) for (const m of event.matchups) {
+      const r = this.result(event, m);
+      if (!r) continue;
+      for (const [team, ours, theirs] of [[m.home, r.homePoints, r.awayPoints], [m.away, r.awayPoints, r.homePoints]]) {
+        const row = table.find(t => t.team === team);
+        row.points += ours;
+        row[ours > theirs ? 'wins' : ours < theirs ? 'losses' : 'ties'] += 1;
+      }
+    }
+    table.sort((a, b) => b.points - a.points || b.wins - a.wins || (a.team.name < b.team.name ? -1 : 1));
+    for (const row of table) {
+      row.place = table.findIndex(o => o.points === row.points && o.wins === row.wins) + 1;
+      row.record = `${row.wins} won, ${row.losses} lost${row.ties ? `, ${row.ties} tied` : ''}`;
+    }
+    return table;
+  }
+}

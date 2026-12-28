@@ -2,6 +2,8 @@
 
 A dead-simple golf league and tournament app, built as a native iPhone app. This is the second prototype. See the [product brief](docs/BRIEF.md).
 
+**[Try it in your browser](https://michael-olivier.github.io/sandbagger-ios/)** (a web preview that mirrors the iPhone app)
+
 | Home | Scoring | Scorecard | Standings |
 |---|---|---|---|
 | ![Home](docs/screenshots/home.png) | ![Scoring](docs/screenshots/scoring.png) | ![Scorecard](docs/screenshots/scorecard.png) | ![Standings](docs/screenshots/standings.png) |
@@ -28,5 +30,6 @@ Open `Sandbagger.xcodeproj` in Xcode 26 or later, pick an iPhone simulator, and 
 | `Sandbagger/Views` | Screens and shared styles |
 | `SandbaggerTests` | Tests for scoring and saving |
 | `SandbaggerUITests` | Plays a full round through the real screens |
+| `web` | [Web preview](web/README.md) of the app, published with GitHub Pages |
 
 Real GHIN data will replace `MockHandicapService` behind the `HandicapService` protocol.

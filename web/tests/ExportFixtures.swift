@@ -1,0 +1,57 @@
+// Writes what the app's own code works out, so the web preview can be checked against it. See web/README.md.
+import Foundation
+
+@MainActor func snapshot(_ store: LeagueStore) -> [String: Any] {
+    func board(_ event: Event, _ ranking: Scoring.Ranking) -> [String] {
+        store.leaderboard(event, by: ranking).map { "\($0.placeLabel) \($0.playerID) \($0.gross) \($0.handicap)" }
+    }
+    let events = store.weeks + [store.tournament], all = events + SampleData.comingWeeks
+    var out: [String: Any] = [
+        "upcoming": store.upcoming.map(\.id),
+        "nextRound": store.nextRound?.id ?? "",
+        "lastRound": store.lastRound?.score ?? 0,
+        "players": store.players.map(\.id),
+        "standings": store.standings.map { "\($0.place) \($0.team.name) \(Scoring.pointsLabel($0.points)) \($0.record)" },
+        "net": events.map { board($0, .net) }, "gross": events.map { board($0, .gross) },
+    ]
+    out["results"] = store.weeks.flatMap { week in week.matchups.map { m in
+        store.result(of: m, in: week).map { $0.lines.map { "\($0.homeScore)-\($0.awayScore)" }.joined(separator: " ")
+            + " \(Scoring.pointsLabel($0.homePoints))-\(Scoring.pointsLabel($0.awayPoints))" } ?? "waiting"
+    } }
+    out["notes"] = all.flatMap { e in e.matchups.flatMap { store.strokeNotes(for: $0, in: e) } }
+    out["outcomes"] = store.weeks.flatMap { e in e.playerIDs.map { id in
+        store.outcomes(for: id, in: e).map { "\($0)" }.joined(separator: " ") } }
+    out["handicaps"] = SampleData.everyone.map { p in
+        let r = store.handicaps[p.id]!
+        return String(format: "%.1f %.1f %.1f %d ", r.index, r.lowIndex, r.change, r.roundsThisYear)
+            + r.recentRounds.map { "\($0.score)" }.joined(separator: " ")
+    }
+    return out
+}
+
+@main struct ExportFixtures {
+    @MainActor static func main() throws {
+        var cases: [[String: Any]] = []
+        for (number, profile) in DemoProfile.demos.enumerated() {
+            let file = URL.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "scorecards.json")
+            let store = LeagueStore(profile: profile, fileURL: file)
+            cases.append(["profile": profile.rawValue, "played": false, "expected": snapshot(store)])
+            // Then with this golfer's own rounds entered, using made-up scores both sides can repeat.
+            var entered: [[String: Any]] = []
+            for event in [store.myWeek, store.myTournament].compactMap({ $0 }) {
+                let ids = event.matchup(for: store.currentUserID)?.playerIDs ?? [store.currentUserID]
+                for hole in 0..<event.holeCount {
+                    let strokes = Dictionary(uniqueKeysWithValues: ids.enumerated().map { seat, id in
+                        (id, 3 + (hole * 7 + seat * 5 + number * 3 + hole * seat) % 4) })
+                    store.saveHole(hole, strokes: strokes, event: event)
+                    entered.append(["event": event.id, "hole": hole, "strokes": strokes])
+                }
+                store.submit(event: event, playerIDs: ids)
+            }
+            cases.append(["profile": profile.rawValue, "played": true, "entered": entered, "expected": snapshot(store)])
+            store.deleteSavedData()
+        }
+        let data = try JSONSerialization.data(withJSONObject: cases, options: [.sortedKeys, .prettyPrinted])
+        FileHandle.standardOutput.write(data)
+    }
+}
