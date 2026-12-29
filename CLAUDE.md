@@ -3,11 +3,13 @@
 Native SwiftUI golf league app. Read `docs/BRIEF.md` for users, MVP scope and scoring assumptions.
 
 - Users range from 20 to 80 and hold the phone in bright sun. Primary controls are at least 60pt, text is high contrast, and every screen must work at large Dynamic Type sizes.
+- The guiding principle is clarity and transparency: how to use the app is obvious, and everyone can see how a result came about, who changed it and why.
 - White cards on a #F9F4F8 page, with dark green text and buttons. The app is light mode only.
 - Casual play is hidden, not deleted: see `Sandbagger/Features.swift`. UI tests show it with `-casualPlay`.
 - Log in is fake (`DemoLogin` picks a demo golfer, `PhoneAccounts` keeps sign ups on the phone). UI tests skip it and the splash with `-skipSplash`.
 - One person can hold several roles, each in one league: `LeagueStore.roles(in:)`. Use `playsInLeague` for matches and `isDirector` for Manage League. `isInLeague` means either.
 - A substitute replaces the absent golfer's ID in that week's `Event` (`Event.substituting`). Read weeks from `store.weeks`, not `SampleData.leagueWeeks`, and handicaps from `store.indexes`.
+- Only a director changes a submitted league score (`LeagueStore.correctScore`). Changes are never erased: each keeps who, why, before and after (`ScoreCorrections.swift`). Both teams are told on Home, and results, standings and the scorecard show the adjustment.
 - Leaving a round asks first. Finish Later keeps a changed but unsaved hole as a draft; it still doesn't count.
 - Every hole is suggested at par, but counts only once the user saves it.
 - Leaderboards show submitted scorecards only. No live scoring.

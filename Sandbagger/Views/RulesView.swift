@@ -26,6 +26,7 @@ struct RulesList: View {
         "Circle: 1 under par. Two circles: 2 or more under.",
         "Square: 1 over par. Two squares: 2 or more over.",
         "A small dot: that golfer gets a handicap stroke there.",
+        "A star (*): the league director changed that score. The reason is below the card.",
         "HCP ranks the holes from hardest (1) to easiest (18). M and F are men's and women's par.",
     ])
     private static let matchPlay = Topic(title: "How match play works", lines: [
@@ -35,6 +36,11 @@ struct RulesList: View {
         "The team that wins more holes in all, adding both golfers together, gets 1 more point.",
         "If either one is tied, each side gets half a point.",
         "If a golfer can't play, the league director can name a substitute, who uses their own handicap. The points still go to the team.",
+    ])
+    private static let corrections = Topic(title: "If a submitted score is wrong", lines: [
+        "Tell your league director. Only a director can change a score after it's submitted.",
+        "Both teams are told who changed it, what changed and why.",
+        "Everyone in the league sees that the match was adjusted, with the score before and after.",
     ])
     private static let handicapStrokes = Topic(title: "How handicap strokes work", lines: [
         "The golfer with the higher handicap gets strokes from their opponent.",
@@ -61,8 +67,8 @@ struct RulesList: View {
     private var topics: [Topic] {
         switch event.kind {
         case .league where event.format == .matchPlay:
-            [Self.matchPlay, Self.handicapStrokes, Self.keepingScore, Self.leagueDots, Self.scorecard, Self.handicap]
-        case .league: [Self.keepingScore, Self.leagueDots, Self.scorecard, Self.netTotals, Self.handicap]
+            [Self.matchPlay, Self.handicapStrokes, Self.keepingScore, Self.corrections, Self.leagueDots, Self.scorecard, Self.handicap]
+        case .league: [Self.keepingScore, Self.corrections, Self.leagueDots, Self.scorecard, Self.netTotals, Self.handicap]
         case .tournament: [Self.keepingScore, Self.tournament, Self.handicap]
         case .casual: (event.game.map { [Topic(title: $0.title, lines: $0.rules)] } ?? []) + [Self.keepingScore]
         }

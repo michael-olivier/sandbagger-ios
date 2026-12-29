@@ -295,7 +295,8 @@ struct ScoreEntryView: View {
         } message: {
             Text(event.kind == .casual
                 ? "This finishes your round. You can't change scores after this."
-                : "Everyone will see them on the leaderboard. You can't change them after this.")
+                : "Everyone will see them on the leaderboard. "
+                    + (event.matchups.isEmpty ? "You can't change them after this." : "After this, only your league director can change them."))
         }
     }
 

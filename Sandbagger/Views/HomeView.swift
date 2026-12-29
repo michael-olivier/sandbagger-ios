@@ -23,6 +23,7 @@ struct HomeView: View {
                 if let error = store.saveError {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.headline).card()
                 }
+                ForEach(store.unreadCorrections) { CorrectionNotice(correction: $0) }
                 StatCards()
                 if let next = events.first {
                     upcomingHeading

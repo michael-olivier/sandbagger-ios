@@ -19,6 +19,9 @@ function snapshot(store) {
     players: store.players.map(p => p.id),
     standings: store.standings.map(r => `${r.place} ${r.team.name} ${pointsLabel(r.points)} ${r.record}`),
     net: board('net'), gross: board('gross'),
+    corrections: store.corrections.map(c => `${store.summary(c)} ${c.reason}. ${store.effect(c)}`),
+    unread: store.unreadCorrections.map(c => c.player),
+    adjusted: [...weeks.flatMap(e => e.playerIDs.map(id => store.adjustment(e, id) ?? '')), ...store.standings.map(r => r.team).sort((a, b) => (a.id < b.id ? -1 : 1)).map(t => store.adjustments(t).join(', '))],
     results: weeks.flatMap(w => w.matchups.map(m => {
       const r = store.result(w, m);
       return r ? `${r.lines.map(l => `${l.homeScore}-${l.awayScore}`).join(' ')} ${pointsLabel(r.homePoints)}-${pointsLabel(r.awayPoints)}` : 'waiting';
@@ -45,6 +48,7 @@ for (const c of cases) {
       const event = allEvents.find(e => e.id === id);
       assert.ok(store.submit(event, store.matchup(event) ? store.status(event).playerIDs : [store.userID]));
     }
+    for (const { player, hole, to, reason } of c.changes ?? []) store.correctScore(store.currentWeek, player, hole, to, reason);
     store = new Store(c.profile, { storage }); // as if the page was reloaded
     const actual = snapshot(store);
     for (const key of Object.keys(c.expected)) assert.deepEqual(actual[key], c.expected[key], key);
@@ -90,6 +94,23 @@ test('a substitute cannot be named twice, or once there are scores', () => {
   const tom = new Store('leagueOnly');
   tom.setSubstitute('p19', 'p3');
   assert.deepEqual(tom.substitutions, {});
+});
+
+test('only a director changes a submitted score, and it stays on the record', () => {
+  const storage = memory(), store = new Store('leagueAndTournament', { storage }), week = store.weeks[2], card = store.card(week, 'p0');
+  store.correctScore(week, 'p0', 0, 9, 'Rules decision'); // over double par
+  store.correctScore(week, 'p0', 0, card.strokes[0], 'Rules decision'); // no change
+  store.correctScore(store.currentWeek, 'p0', 0, 4, 'Rules decision'); // not submitted
+  assert.equal(store.corrections.length, 1);
+  store.correctScore(week, 'p0', 0, 8, 'Rules decision');
+  const again = new Store('leagueAndTournament', { storage });
+  assert.equal(again.card(week, 'p0').strokes[0], 8);
+  assert.equal(again.unreadCorrections.length, 1);
+  again.markRead(again.unreadCorrections[0].id);
+  assert.equal(new Store('leagueAndTournament', { storage }).unreadCorrections.length, 0);
+  const tom = new Store('leagueOnly');
+  tom.correctScore(tom.weeks[2], 'p2', 0, 4, 'Rules decision');
+  assert.equal(tom.corrections.length, 1);
 });
 
 test('submitted cards are locked, and unfinished ones cannot be submitted', () => {

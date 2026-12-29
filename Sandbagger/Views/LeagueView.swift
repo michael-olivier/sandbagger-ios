@@ -50,6 +50,8 @@ struct LeagueView: View {
                 case .requests: JoinRequestsView()
                 case .scores: MissingScoresView()
                 case .substitutes: SubstitutesView()
+                case .pickScore: PickScoreView()
+                case .correctScore(let event, let golfer): CorrectScoreView(event: event, golfer: golfer)
                 case .pickSubstitute(let golfer): PickSubstituteView(golfer: golfer)
                 case .player(let player): PlayerDetailView(player: player)
                 }
@@ -76,28 +78,11 @@ struct LeagueView: View {
     @ViewBuilder private var weekBoard: some View {
         let event = store.weeks[weekIndex]
         let rows = store.leaderboard(event)
-        HStack {
-            weekButton("chevron.left", by: -1, label: "Previous week")
-            VStack {
-                Text(event.name).font(.title.bold())
-                Text(event.date.formatted(.dateTime.month().day())).font(.body)
-            }
-            .frame(maxWidth: .infinity)
-            weekButton("chevron.right", by: 1, label: "Next week")
-        }
+        WeekPicker(weeks: store.weeks, index: Binding { weekIndex } set: { week = $0 })
         Text("Team matches").font(.title2.bold())
         ForEach(event.matchups) { MatchCard(event: event, matchup: $0) }
         Text("Best scores").font(.title2.bold())
         LeaderboardList(rows: rows, ranking: .net, event: event)
-    }
-
-    private func weekButton(_ symbol: String, by amount: Int, label: String) -> some View {
-        Button { week = weekIndex + amount } label: {
-            Image(systemName: symbol).font(.title2.bold()).frame(width: 60, height: 60)
-        }
-        .disabled(!store.weeks.indices.contains(weekIndex + amount))
-        .opacity(store.weeks.indices.contains(weekIndex + amount) ? 1 : 0.2)
-        .accessibilityLabel(label)
     }
 
     // MARK: Season
@@ -111,6 +96,7 @@ struct LeagueView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.team.name).font(.title3.bold())
                     Text(row.record).font(.body).foregroundStyle(.softText)
+                    ForEach(store.adjustments(for: row.team), id: \.self) { Text($0).font(.body.weight(.semibold)) }
                 }
                 Spacer()
                 VStack {
@@ -121,5 +107,32 @@ struct LeagueView: View {
             .card()
             .accessibilityElement(children: .combine)
         }
+    }
+}
+
+/// The week on screen, with a button on each side to move through the season.
+struct WeekPicker: View {
+    let weeks: [Event]
+    @Binding var index: Int
+
+    var body: some View {
+        HStack {
+            button("chevron.left", by: -1, label: "Previous week")
+            VStack {
+                Text(weeks[index].name).font(.title.bold())
+                Text(weeks[index].date.formatted(.dateTime.month().day())).font(.body)
+            }
+            .frame(maxWidth: .infinity)
+            button("chevron.right", by: 1, label: "Next week")
+        }
+    }
+
+    private func button(_ symbol: String, by amount: Int, label: String) -> some View {
+        Button { index += amount } label: {
+            Image(systemName: symbol).font(.title2.bold()).frame(width: 60, height: 60)
+        }
+        .disabled(!weeks.indices.contains(index + amount))
+        .opacity(weeks.indices.contains(index + amount) ? 1 : 0.2)
+        .accessibilityLabel(label)
     }
 }

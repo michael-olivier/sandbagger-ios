@@ -26,6 +26,10 @@ import Foundation
         return String(format: "%.1f %.1f %.1f %d ", r.index, r.lowIndex, r.change, r.roundsThisYear)
             + r.recentRounds.map { "\($0.score)" }.joined(separator: " ")
     }
+    out["corrections"] = store.corrections.map { "\(store.summary(of: $0)) \($0.reason.rawValue). \(store.effect(of: $0))" }
+    out["unread"] = store.unreadCorrections.map(\.playerID)
+    out["adjusted"] = store.weeks.flatMap { e in e.playerIDs.map { store.adjustment(of: $0, in: e) ?? "" } }
+        + store.teams.map { store.adjustments(for: $0).joined(separator: ", ") }
     return out
 }
 
@@ -52,8 +56,16 @@ import Foundation
                 }
                 store.submit(event: event, playerIDs: ids)
             }
+            // The director changes three scores, one of them twice.
+            var changes: [[String: Any]] = []
+            if !substitutes.isEmpty {
+                for (id, hole, strokes, reason) in [("p0", 0, 8, ScoreCorrection.Reason.ruling), ("p19", 4, 1, .typo), ("p0", 0, 7, .penalty)] {
+                    store.correctScore(of: id, hole: hole, to: strokes, reason: reason, in: store.currentWeek)
+                    changes.append(["player": id, "hole": hole, "to": strokes, "reason": reason.rawValue])
+                }
+            }
             var played: [String: Any] = ["profile": profile.rawValue, "played": true, "entered": entered, "expected": snapshot(store)]
-            if !substitutes.isEmpty { played["substitutes"] = substitutes }
+            if !substitutes.isEmpty { played["substitutes"] = substitutes; played["changes"] = changes }
             cases.append(played)
             store.deleteSavedData()
         }

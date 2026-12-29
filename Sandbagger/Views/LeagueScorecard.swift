@@ -30,6 +30,14 @@ struct LeagueScorecard: View {
                         } else {
                             table(matchup)
                         }
+                        let changes = store.corrections(in: event, for: matchup.playerIDs)
+                        if !changes.isEmpty {
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text("* Changed by the league director").font(.headline)
+                                ForEach(changes) { CorrectionDetails(correction: $0) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     .padding(.horizontal, 28)
                     .padding(.top, 30)
@@ -146,22 +154,24 @@ struct LeagueScorecard: View {
         let received = event.format == .matchPlay
             ? store.strokesReceived(by: id, in: event) : pars.map { _ in 0 }
         let saved = card.strokes.compactMap { $0 }
+        let changed = Set(store.corrections(in: event, for: [id]).map(\.hole))
         return row(title: Text(store.player(id).firstName)) {
             ForEach(card.strokes.indices, id: \.self) { hole in
                 ScoreMark(strokes: card.strokes[hole], par: pars[hole], isWon: outcomes[hole] == .won, unit: unit)
+                    .overlay(alignment: .topTrailing) { if changed.contains(hole) { Text("*").font(.system(size: 18 * unit, weight: .heavy)).offset(x: 7 * unit, y: -6 * unit) } }
                     .overlay(alignment: isDotAbove ? .top : .bottom) {
                         dots(received[hole]).offset(y: (isDotAbove ? -8 : 8) * unit)
                     }
                     .frame(maxWidth: .infinity)
             }
         } total: {
-            Text(saved.isEmpty ? "" : "\(saved.reduce(0, +))")
+            Text(saved.isEmpty ? "" : "\(saved.reduce(0, +))\(changed.isEmpty ? "" : "*")")
         }
         .fontWeight(.bold)
         .padding(isDotAbove ? .top : .bottom, 14 * unit) // room for the dots
         .padding(isDotAbove ? .bottom : .top, 2.5 * unit)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary(id, card: card, outcomes: outcomes, received: received))
+        .accessibilityLabel(summary(id, card: card, outcomes: outcomes, received: received, changed: changed))
     }
 
     private func dots(_ count: Int) -> some View {
@@ -183,12 +193,13 @@ struct LeagueScorecard: View {
     }
 
     private func summary(
-        _ id: String, card: Scorecard, outcomes: [Scoring.HoleOutcome], received: [Int]
+        _ id: String, card: Scorecard, outcomes: [Scoring.HoleOutcome], received: [Int], changed: Set<Int>
     ) -> String {
         let holes = event.holes.indices.compactMap { hole -> String? in
             guard let strokes = card.strokes[hole] else { return nil }
             return "hole \(event.holes[hole].number), \(strokes)"
                 + (received[hole] > 0 ? " with \(count(received[hole]))" : "") + (outcomes[hole] == .won ? ", won" : "")
+                + (changed.contains(hole) ? ", changed by the director" : "")
         }
         let total = card.strokes.compactMap { $0 }.reduce(0, +)
         return "\(store.player(id).firstName): " + (holes.isEmpty ? "no scores yet" : holes.joined(separator: "; ") + ". Total \(total)")

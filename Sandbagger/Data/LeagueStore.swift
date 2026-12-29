@@ -28,6 +28,8 @@ final class LeagueStore {
     private(set) var requestAnswers: [String: JoinRequest.Answer] = [:]
     /// Who is filling in for whom: event ID, then the absent golfer's ID, then the substitute's.
     private(set) var substitutions: [String: [String: String]] = [:]
+    /// Scores a director changed after they were submitted.
+    private(set) var correctionLog = CorrectionLog()
     private let fileURL: URL
     private var casualURL: URL { fileURL.deletingLastPathComponent().appending(path: "casual-rounds.json") }
     private var favoritesURL: URL { fileURL.deletingLastPathComponent().appending(path: "favorite-courses.json") }
@@ -35,6 +37,7 @@ final class LeagueStore {
     private var membershipURL: URL { fileURL.deletingLastPathComponent().appending(path: "league.json") }
     private var draftsURL: URL { fileURL.deletingLastPathComponent().appending(path: "unsaved-holes.json") }
     private var substitutesURL: URL { fileURL.deletingLastPathComponent().appending(path: "substitutes.json") }
+    private var correctionsURL: URL { fileURL.deletingLastPathComponent().appending(path: "score-changes.json") }
     private var answersURL: URL { fileURL.deletingLastPathComponent().appending(path: "join-requests.json") }
 
     init(
@@ -65,6 +68,9 @@ final class LeagueStore {
             }
             if FileManager.default.fileExists(atPath: substitutesURL.path) {
                 substitutions = try JSONDecoder().decode([String: [String: String]].self, from: Data(contentsOf: substitutesURL))
+            }
+            if FileManager.default.fileExists(atPath: correctionsURL.path) {
+                correctionLog = try JSONDecoder().decode(CorrectionLog.self, from: Data(contentsOf: correctionsURL))
             }
             if FileManager.default.fileExists(atPath: answersURL.path) {
                 requestAnswers = try JSONDecoder().decode([String: JoinRequest.Answer].self, from: Data(contentsOf: answersURL))
@@ -133,7 +139,7 @@ final class LeagueStore {
     }
 
     func deleteSavedData() {
-        for url in [fileURL, casualURL, favoritesURL, membershipURL, draftsURL, answersURL, substitutesURL] { try? FileManager.default.removeItem(at: url) }
+        for url in [fileURL, casualURL, favoritesURL, membershipURL, draftsURL, answersURL, substitutesURL, correctionsURL] { try? FileManager.default.removeItem(at: url) }
     }
 
     /// The tournament, only when this golfer is entered in it.
@@ -223,6 +229,25 @@ final class LeagueStore {
         guard isDirector, canChangeSubstitute(for: playerID) else { return }
         if let substitute, !substitutes.contains(substitute) || golferReplaced(by: substitute.id) != nil { return }
         substitutions[currentWeek.id, default: [:]][playerID] = substitute?.id
+        save()
+    }
+
+    /// Changes one hole on a submitted league card, and keeps a record both teams can see.
+    func correctScore(of playerID: String, hole: Int, to strokes: Int, reason: ScoreCorrection.Reason, in event: Event) {
+        var card = card(event: event, playerID: playerID)
+        guard isDirector, event.matchup(for: playerID) != nil, card.isSubmitted, card.strokes.indices.contains(hole),
+              let old = card.strokes[hole], old != strokes,
+              1...Scoring.leagueMaximum(par: event.holes(for: player(playerID))[hole].par) ~= strokes else { return }
+        card.strokes[hole] = strokes
+        myCards[key(event.id, playerID)] = card
+        correctionLog.corrections.append(ScoreCorrection(
+            id: UUID().uuidString, eventID: event.id, playerID: playerID, hole: hole, from: old, to: strokes,
+            reason: reason, directorID: currentUserID, date: .now))
+        save()
+    }
+
+    func markRead(_ correction: ScoreCorrection) {
+        correctionLog.readIDs.insert(correction.id)
         save()
     }
 
@@ -332,11 +357,15 @@ final class LeagueStore {
         return Scoring.leaderboard(event: event, cards: cards, indexes: indexes, by: ranking)
     }
 
-    /// `nil` until all four golfers have submitted.
-    func result(of matchup: Matchup, in event: Event) -> Scoring.MatchResult? {
-        Scoring.result(
-            for: matchup, event: event,
-            cards: matchup.playerIDs.map { card(event: event, playerID: $0) }, indexes: indexes,
+    /// `nil` until all four golfers have submitted. `undoing` works out how it stood before some changes, listed oldest first.
+    func result(of matchup: Matchup, in event: Event, undoing changes: [ScoreCorrection] = []) -> Scoring.MatchResult? {
+        let cards = matchup.playerIDs.map { id in
+            var card = card(event: event, playerID: id)
+            for change in changes.reversed() where change.playerID == id { card.strokes[change.hole] = change.from }
+            return card
+        }
+        return Scoring.result(
+            for: matchup, event: event, cards: cards, indexes: indexes,
             holes: { event.holes(for: self.player($0)) })
     }
 
@@ -399,6 +428,7 @@ final class LeagueStore {
             try JSONEncoder().encode(favoriteCourses).write(to: favoritesURL, options: .atomic)
             try JSONEncoder().encode(drafts).write(to: draftsURL, options: .atomic)
             try JSONEncoder().encode(substitutions).write(to: substitutesURL, options: .atomic)
+            try JSONEncoder().encode(correctionLog).write(to: correctionsURL, options: .atomic)
             try JSONEncoder().encode(requestAnswers).write(to: answersURL, options: .atomic)
             try JSONEncoder().encode(casualRounds).write(to: casualURL, options: .atomic)
             try JSONEncoder().encode(myCards).write(to: fileURL, options: .atomic)

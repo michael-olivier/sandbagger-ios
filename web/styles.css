@@ -154,7 +154,7 @@ b.t1, b.t2, b.t3 { display: block; }
 .team span { display: flex; align-items: center; gap: 8px; } .team.won { font-weight: 700; }
 summary { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font-weight: 600; cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
-details[open] summary .icon { transform: rotate(180deg); } details p { padding-top: 10px; }
+details[open] summary > .icon { transform: rotate(180deg); } details p { padding-top: 10px; }
 .find { font-size: 1.25rem; min-height: 58px; } .find::placeholder, .code::placeholder { color: var(--soft); opacity: 1; }
 #found { display: grid; gap: 16px; }
 
@@ -251,6 +251,10 @@ output { min-width: 32px; text-align: center; font-size: 2.25rem; font-weight: 7
 .mark.won { background: var(--won); } .mark.under { border-radius: 50%; } .mark.under, .mark.over { box-shadow: inset 0 0 0 1px #737373; }
 .mark.double::after { content: ""; position: absolute; inset: 3px; border: 1px solid #737373; border-radius: 2px; } .mark.under.double::after { border-radius: 50%; }
 .mark em { position: absolute; left: 0; right: 0; top: -8px; display: flex; justify-content: center; gap: 2px; } .below .mark em { top: auto; bottom: -8px; }
+.mark sup { position: absolute; top: -.3em; right: -.4em; font-size: 1.5em; font-weight: 800; line-height: 1; }
+.correction { white-space: pre-line; }
+.changes, .correction { display: flex; flex-direction: column; gap: 8px; } .changes { gap: 16px; font-size: 1.0625rem; } .correction + .correction { margin-top: 12px; }
+.pencil { display: inline-flex; } .notice .label { font-size: 1.25rem; font-weight: 700; }
 .mark u { width: 4px; height: 4px; border-radius: 50%; background: #808080; }
 
 /* ---- Splash ---- */

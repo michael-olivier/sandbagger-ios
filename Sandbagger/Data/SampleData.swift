@@ -150,6 +150,13 @@ enum SampleData {
         event.playerIDs.map { ("\(event.id)/\($0)", card(event, $0)) }
     })
 
+    /// One change from last week, so every demo golfer can see what an adjusted match looks like. James's card already includes it.
+    static let corrections = [
+        ScoreCorrection(
+            id: "sample", eventID: "week3", playerID: "p4", hole: 1, from: 5, to: 6,
+            reason: .penalty, directorID: director.id, date: day(-6, hour: 9, minute: 0)),
+    ]
+
     /// Cards this golfer still has to enter: their own match this week, and their own tournament score.
     /// One other league match is always missing Kelly's card.
     static func isOpen(_ event: Event, _ playerID: String, for userID: String) -> Bool {

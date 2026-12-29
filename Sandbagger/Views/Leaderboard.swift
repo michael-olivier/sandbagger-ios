@@ -29,6 +29,16 @@ struct MatchCard: View {
                 let missing = matchup.playerIDs.filter { !store.card(event: event, playerID: $0).isSubmitted }.map { store.player($0).firstName }
                 Text("Waiting for scores from \(missing.formatted(.list(type: .and)))").font(.body)
             }
+            let changes = store.corrections(in: event, for: matchup.playerIDs)
+            if !changes.isEmpty {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 16) { ForEach(changes) { CorrectionDetails(correction: $0) } }
+                        .padding(.top, 8)
+                } label: {
+                    Label("Score adjusted: see what changed", systemImage: "pencil.circle.fill").multilineTextAlignment(.leading)
+                }
+                .font(.headline)
+            }
         }
         .card()
     }
@@ -88,6 +98,9 @@ struct LeaderboardList: View {
                     Text(store.player(row.playerID).name).font(.title3.bold())
                     Text(ranking == .net ? "\(row.gross) strokes, \(row.handicap) handicap" : score == par ? "Even par" : "\(Scoring.toPar(score, par: par)) to par")
                         .font(.body).foregroundStyle(.softText)
+                    if let adjustment = store.adjustment(of: row.playerID, in: event) {
+                        Text(adjustment).font(.body.weight(.semibold))
+                    }
                 }
                 Spacer()
                 Text("\(score)").font(.title.bold()).monospacedDigit()

@@ -161,6 +161,13 @@ function substituting(event, substitutes = {}) {
   return { ...event, playerIDs: swap(event.playerIDs), matchups: event.matchups.map(m => ({ ...m, home: team(m.home), away: team(m.away) })) };
 }
 
+/** Why a director changed a submitted score. */
+export const reasons = ['Wrong number entered', 'Penalty strokes missed', 'Rules decision'];
+/** One change from last week, so every demo golfer can see what an adjusted match looks like. James's card already includes it. */
+const sampleCorrections = [
+  { id: 'sample', event: 'week3', player: 'p4', hole: 1, from: 5, to: 6, reason: reasons[1], director: director.id, date: day(-6, 9, 0).toISOString() },
+];
+
 // MARK: Store
 
 /** Everything the screens show for one golfer. Scores are kept only in this browser. */
@@ -182,10 +189,13 @@ export class Store {
     this.answers = {};
     /** Who is filling in for whom: event, then the absent golfer, then the substitute. */
     this.substitutions = {};
+    /** Scores this director changed after they were submitted, oldest first, and the changes this golfer has read about. */
+    this.changes = [];
+    this.read = [];
     this.useSubstitutes();
     try {
       const saved = JSON.parse(storage?.getItem(this.key) ?? 'null');
-      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [], drafts: this.drafts = {}, answers: this.answers = {}, substitutions: this.substitutions = {} } = saved);
+      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [], drafts: this.drafts = {}, answers: this.answers = {}, substitutions: this.substitutions = {}, changes: this.changes = [], read: this.read = [] } = saved);
       this.useSubstitutes();
     } catch {
       this.saveError = 'Your saved scores could not be opened.';
@@ -194,7 +204,7 @@ export class Store {
 
   save() {
     try {
-      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested, drafts: this.drafts, answers: this.answers, substitutions: this.substitutions }));
+      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested, drafts: this.drafts, answers: this.answers, substitutions: this.substitutions, changes: this.changes, read: this.read }));
       this.saveError = null;
     } catch {
       this.saveError = 'Your scores could not be saved in this browser.';
@@ -268,6 +278,61 @@ export class Store {
     if (answer) this.answers[id] = answer; else delete this.answers[id];
     this.save();
   }
+  /** Changes one hole on a submitted league card, and keeps a record both teams can see. */
+  correctScore(event, id, hole, to, reason) {
+    const card = this.card(event, id), from = card.strokes[hole];
+    if (!this.isDirector || !this.matchup(event, id) || !card.submittedAt || from == null || from === to || !reasons.includes(reason)
+      || to < 1 || to > parsFor(event, this.player(id))[hole] * 2) return;
+    this.cards[`${event.id}/${id}`] = { ...card, strokes: card.strokes.with(hole, to) };
+    const date = new Date().toISOString();
+    this.changes.push({ id: `${date}/${this.changes.length}`, event: event.id, player: id, hole, from, to, reason, director: this.userID, date });
+    this.save();
+  }
+  markRead(id) { this.read.push(id); this.save(); }
+
+  // Corrections
+  get corrections() { return [...sampleCorrections, ...this.changes]; }
+  correctionsIn(event, ids) { return this.corrections.filter(c => c.event === event.id && ids.includes(c.player)); }
+  matchOf(c) { const event = this.weeks.find(w => w.id === c.event); return { event, matchup: this.matchup(event, c.player) }; }
+  /** Changes to this golfer's own match they haven't read about yet. Both teams are told, including anyone who had a substitute. */
+  get unreadCorrections() {
+    return this.corrections.filter(c => {
+      const { matchup: m } = this.matchOf(c);
+      return !this.read.includes(c.id) && m && (inMatch(m).includes(this.userID)
+        || (this.playsInLeague && [m.home.id, m.away.id].includes(this.team(this.userID)?.id)));
+    });
+  }
+  summary(c) {
+    return `${this.player(c.director).name}, the league director, changed ${this.player(c.player).name}'s score on hole ${holesOf(this.matchOf(c).event)[c.hole].number} from ${c.from} to ${c.to}.`;
+  }
+  /** What the change did to the match. */
+  effect(c) {
+    const { event, matchup: m } = this.matchOf(c), all = this.correctionsIn(event, inMatch(m)), index = all.findIndex(x => x.id === c.id);
+    const before = this.result(event, m, all.slice(index)), after = this.result(event, m, all.slice(index + 1));
+    if (!before || !after) return 'The match is still waiting for scores.';
+    const points = r => `${m.home.name} ${pointsLabel(r.homePoints)}, ${m.away.name} ${pointsLabel(r.awayPoints)}`;
+    return before.homePoints === after.homePoints ? `The match points stayed the same: ${points(after)}.`
+      : `Match points before: ${points(before)}.\nMatch points now: ${points(after)}.`;
+  }
+  /** "Adjusted, was 40 strokes", or null when nobody has changed this card. */
+  adjustment(event, id) {
+    const all = this.correctionsIn(event, [id]);
+    if (!all.length) return null;
+    const change = sum(all.map(c => c.from - c.to));
+    return change ? `Adjusted, was ${sum(this.card(event, id).strokes) + change} strokes` : 'Adjusted, total unchanged';
+  }
+  /** "Week 3 score change: +1 point", for each week a change moved this team in the standings. */
+  adjustments(team) {
+    return this.weeks.flatMap(week => {
+      const m = week.matchups.find(x => x.home.id === team.id || x.away.id === team.id), all = m ? this.correctionsIn(week, inMatch(m)) : [];
+      const before = all.length && this.result(week, m, all), after = all.length && this.result(week, m);
+      if (!before || !after) return [];
+      const side = m.home.id === team.id ? 'homePoints' : 'awayPoints', gain = after[side] - before[side];
+      return gain ? [`${week.name} score change: ${gain > 0 ? '+' : '−'}${pointsLabel(Math.abs(gain))} ${Math.abs(gain) <= 1 ? 'point' : 'points'}`] : [];
+    });
+  }
+
+  // Golfers and scores
   /** Golfers whose scores are not in yet. */
   owing(event) { return event.playerIDs.filter(id => !this.card(event, id).submittedAt); }
 
@@ -372,21 +437,25 @@ export class Store {
     return strokesFor(courseHandicap(this.index(id), event), courseHandicap(this.index(other), event), holesOf(event));
   }
   /** How this golfer did on each hole: won, lost, tied, played (nothing to compare yet) or notPlayed. */
-  outcomes(event, id) {
+  outcomes(event, id, cardOf = x => this.card(event, x)) {
     const other = this.opponent(event, id), mine = this.strokesReceived(event, id);
-    const theirs = other && this.card(event, other).strokes, given = other && this.strokesReceived(event, other);
-    return this.card(event, id).strokes.map((score, i) => {
+    const theirs = other && cardOf(other).strokes, given = other && this.strokesReceived(event, other);
+    return cardOf(id).strokes.map((score, i) => {
       if (score == null) return 'notPlayed';
       if (theirs?.[i] == null) return 'played';
       const difference = (score - mine[i]) - (theirs[i] - given[i]);
       return difference < 0 ? 'won' : difference > 0 ? 'lost' : 'tied';
     });
   }
-  /** One point for each pair of golfers and one for the teams, or null until all four have submitted. */
-  result(event, matchup) {
+  /** One point for each pair of golfers and one for the teams, or null until all four have submitted. `undoing` works out how it stood before some changes, listed oldest first. */
+  result(event, matchup, undoing = []) {
+    const cardOf = id => {
+      const card = this.card(event, id);
+      return { ...card, strokes: undoing.filter(c => c.player === id).reduceRight((s, c) => s.with(c.hole, c.from), card.strokes) };
+    };
     if (inMatch(matchup).some(id => !this.card(event, id).submittedAt)) return null;
     const lines = pairings(matchup).map(({ home, away }) => {
-      const outcomes = this.outcomes(event, home), count = what => outcomes.filter(o => o === what).length;
+      const outcomes = this.outcomes(event, home, cardOf), count = what => outcomes.filter(o => o === what).length;
       return { home, away, homeScore: count('won'), awayScore: count('lost') };
     });
     lines.push({ home: null, away: null, homeScore: sum(lines.map(l => l.homeScore)), awayScore: sum(lines.map(l => l.awayScore)) });

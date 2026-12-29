@@ -6,6 +6,8 @@ enum LeaguePage: Hashable {
     case manage, golfers, requests, scores, substitutes
     /// Who can't play this week.
     case pickSubstitute(Player)
+    case pickScore
+    case correctScore(Event, Player)
     case player(Player)
 }
 
@@ -20,6 +22,7 @@ struct ManageLeagueView: View {
         Page {
             Text(store.league.name).font(.title3)
             row(.scores, "Scores This Week", "\(week.playerIDs.count - store.owing(week).count) of \(week.playerIDs.count) are in")
+            row(.pickScore, "Correct a Score", "Fix a score that was already submitted")
             row(.substitutes, "Substitutes", absent == 0 ? "None this week" : "\(absent) filling in this week")
             row(.requests, "Join Requests", waiting == 0 ? "None waiting" : "\(waiting) waiting for your answer")
             row(.golfers, "Golfers", "\(golfers) in the league")

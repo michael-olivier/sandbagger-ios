@@ -352,6 +352,61 @@ struct LeagueStoreTests {
         #expect(tom.substitutions.isEmpty) // not a director
     }
 
+    @Test func correctingAScoreKeepsARecordBothTeamsSee() throws {
+        let file = temporaryFile()
+        let store = LeagueStore(fileURL: file), week = store.weeks[2]
+        let matchup = try #require(week.matchup(for: "p0")), old = try #require(store.card(event: week, playerID: "p0").strokes[0])
+        let gross = try #require(store.card(event: week, playerID: "p0").gross), before = try #require(store.result(of: matchup, in: week))
+        let points = store.standings.first { $0.team.id == "t0" }?.points ?? 0
+        #expect(store.unreadCorrections.isEmpty) // last week's sample change was in another match
+
+        store.correctScore(of: "p0", hole: 0, to: 8, reason: .ruling, in: week)
+        let saved = LeagueStore(fileURL: file)
+        let change = try #require(saved.unreadCorrections.first)
+        #expect(change.from == old && change.to == 8 && change.directorID == "p0")
+        #expect(saved.summary(of: change) == "Michael Olivier, the league director, changed Michael Olivier's score on hole 1 from \(old) to 8.")
+        #expect(saved.card(event: week, playerID: "p0").gross == gross + 8 - old)
+        #expect(saved.card(event: week, playerID: "p0").isSubmitted)
+        #expect(saved.adjustment(of: "p0", in: week) == "Adjusted, was \(gross) strokes")
+        #expect(saved.result(of: matchup, in: week, undoing: saved.corrections(in: week, for: matchup.playerIDs)) == before)
+        let after = try #require(saved.result(of: matchup, in: week))
+        let team = try #require(saved.standings.first { $0.team.id == "t0" })
+        #expect(team.points - points == (matchup.home.id == "t0" ? after.homePoints - before.homePoints : after.awayPoints - before.awayPoints))
+        #expect(saved.adjustments(for: team.team).isEmpty == (team.points == points))
+        saved.markRead(change)
+        #expect(LeagueStore(fileURL: file).unreadCorrections.isEmpty)
+
+        // Putting it back is one more change, not an erased one.
+        saved.correctScore(of: "p0", hole: 0, to: old, reason: .typo, in: week)
+        #expect(saved.corrections(in: week, for: ["p0"]).count == 2 && saved.unreadCorrections.count == 1)
+        #expect(saved.adjustment(of: "p0", in: week) == "Adjusted, total unchanged")
+        #expect(saved.result(of: matchup, in: week) == before && saved.adjustments(for: team.team).isEmpty)
+    }
+
+    @Test func correctionsFollowTheRules() {
+        let store = LeagueStore(fileURL: temporaryFile()), week = store.weeks[2], card = store.card(event: week, playerID: "p0")
+        store.correctScore(of: "p0", hole: 0, to: 9, reason: .typo, in: week) // over double par
+        store.correctScore(of: "p0", hole: 0, to: 0, reason: .typo, in: week)
+        store.correctScore(of: "p0", hole: 0, to: card.strokes[0]!, reason: .typo, in: week) // no change
+        store.correctScore(of: "p0", hole: 0, to: 4, reason: .typo, in: store.currentWeek) // not submitted
+        #expect(store.corrections == SampleData.corrections && store.card(event: week, playerID: "p0") == card)
+
+        // Tom only plays. The sample change was in his match, so he is told.
+        let tom = LeagueStore(profile: .leagueOnly, fileURL: temporaryFile())
+        tom.correctScore(of: "p2", hole: 0, to: 4, reason: .typo, in: tom.weeks[2])
+        #expect(tom.corrections == SampleData.corrections && tom.unreadCorrections == SampleData.corrections)
+        #expect(LeagueStore(profile: .director, fileURL: temporaryFile()).unreadCorrections.isEmpty)
+    }
+
+    /// The sample change has to match the sample card, and move a point so its effect shows.
+    @Test func theSampleCorrectionMovesTheMatch() {
+        let store = LeagueStore(fileURL: temporaryFile()), change = SampleData.corrections[0]
+        #expect(store.card(event: store.weeks[2], playerID: change.playerID).strokes[change.hole] == change.to)
+        #expect(store.effect(of: change) == "Match points before: Birdie Hunters 1½, Pin Seekers 1½.\nMatch points now: Birdie Hunters 2½, Pin Seekers ½.")
+        #expect(store.adjustments(for: SampleData.teams[1]) == ["Week 3 score change: +1 point"])
+        #expect(store.adjustments(for: SampleData.teams[2]) == ["Week 3 score change: \u{2212}1 point"])
+    }
+
     @Test func onlyADirectorAnswersRequests() {
         let file = temporaryFile()
         let pat = LeagueStore(profile: .director, fileURL: file), nina = SampleData.joinRequests[0]

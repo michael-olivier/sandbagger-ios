@@ -255,6 +255,7 @@ final class RoundTests: XCTestCase {
         XCTAssertTrue(week.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Birdie Hunters vs. Mulligan Crew"].exists)
         XCTAssertFalse(classic.exists || resume.exists)
+        XCTAssertTrue(app.buttons["OK, Got It"].exists) // a score in Tom's match was changed
         capture(app, "home-league-only")
         app.tabBars.buttons["Tournaments"].tap()
         XCTAssertTrue(app.staticTexts["You're not in any tournaments yet"].waitForExistence(timeout: 5))
@@ -423,6 +424,96 @@ final class RoundTests: XCTestCase {
         XCTAssertTrue(app.buttons["Put Kelly Back In"].waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
         capture(app, "large-substitute-in")
+    }
+
+    @MainActor func testCorrectingAScore() {
+        let app = launch("-skipSplash")
+        app.tabBars.buttons["League"].tap()
+        app.buttons["Manage League"].tap()
+        app.buttons["Correct a Score, Fix a score that was already submitted"].tap()
+        XCTAssertTrue(app.buttons["Previous week"].waitForExistence(timeout: 5))
+        XCTAssertFalse(row(app, "Michael Olivier").exists) // this week isn't submitted yet
+        app.buttons["Previous week"].tap()
+        XCTAssertTrue(row(app, "Michael Olivier").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "correct-pick")
+        row(app, "Michael Olivier").tap()
+        let hole = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hole 1: '")).firstMatch
+        XCTAssertTrue(hole.waitForExistence(timeout: 5))
+        hole.tap()
+        app.buttons["One more stroke for Michael Olivier"].tap()
+        XCTAssertFalse(app.buttons["Change Score"].isEnabled) // needs a reason
+        for _ in 0..<3 where !app.buttons["Penalty strokes missed"].isHittable { app.swipeUp() }
+        app.buttons["Penalty strokes missed"].tap()
+        for _ in 0..<3 where !app.buttons["Change Score"].isHittable { app.swipeUp() }
+        capture(app, "correct-hole")
+        app.buttons["Change Score"].tap()
+        XCTAssertTrue(app.alerts.buttons["Change Score"].waitForExistence(timeout: 5))
+        capture(app, "correct-confirm")
+        app.alerts.buttons["Change Score"].tap()
+        XCTAssertTrue(app.staticTexts["Changes so far"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "correct-done")
+
+        // Both teams are told on Home, until they have read it.
+        app.tabBars.buttons["Home"].tap()
+        XCTAssertTrue(app.buttons["OK, Got It"].waitForExistence(timeout: 5))
+        capture(app, "correct-notice")
+        app.buttons["View Scorecard"].tap()
+        XCTAssertTrue(app.staticTexts["* Changed by the league director"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "correct-scorecard")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["OK, Got It"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.buttons["OK, Got It"].tap()
+        XCTAssertTrue(app.buttons["OK, Got It"].waitForNonExistence(timeout: 5))
+    }
+
+    /// Someone who isn't in the match can still see that it was adjusted, and why.
+    @MainActor func testEveryoneSeesAnAdjustedMatch() {
+        let app = launch("-skipSplash")
+        XCTAssertTrue(app.buttons["Start Round, Week 4"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["OK, Got It"].exists) // not Michael's match
+        app.tabBars.buttons["League"].tap()
+        app.buttons["Previous week"].tap()
+        let changed = app.descendants(matching: .any)["Score adjusted: see what changed"].firstMatch
+        XCTAssertTrue(changed.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !changed.isHittable { app.swipeUp() }
+        app.swipeUp(velocity: .slow)
+        changed.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'changed James Park'")).firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "adjusted-match")
+        for _ in 0..<8 where !app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Adjusted, was'")).firstMatch.isHittable { app.swipeUp() }
+        capture(app, "adjusted-leaders")
+        for _ in 0..<8 where !app.buttons["Standings"].isHittable { app.swipeDown() }
+        app.buttons["Standings"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Week 3 score change'")).firstMatch.waitForExistence(timeout: 5))
+        capture(app, "adjusted-standings")
+    }
+
+    @MainActor func testLargeTextKeepsCorrectionsUsable() {
+        let app = launch("-skipSplash", "-demoProfile", "director", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        app.buttons["Manage League"].tap()
+        let open = app.buttons["Correct a Score, Fix a score that was already submitted"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !open.isHittable { app.swipeUp() }
+        open.tap()
+        XCTAssertTrue(row(app, "Tom Bradley").waitForExistence(timeout: 5))
+        for _ in 0..<5 where !row(app, "Tom Bradley").isHittable { app.swipeUp() }
+        row(app, "Tom Bradley").tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hole 1: '")).firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hole 1: '")).firstMatch.tap()
+        let more = app.buttons["One more stroke for Tom Bradley"]
+        for _ in 0..<6 where !more.isHittable { app.swipeUp() }
+        more.tap()
+        capture(app, "large-correct")
+        for _ in 0..<5 where !app.buttons["Rules decision"].isHittable { app.swipeUp() }
+        app.buttons["Rules decision"].tap()
+        for _ in 0..<5 where !app.buttons["Change Score"].isHittable { app.swipeUp() }
+        capture(app, "large-correct-2")
+        XCTAssertTrue(app.buttons["Change Score"].isEnabled)
     }
 
     /// Michael plays and directs, so the League tab has both.
