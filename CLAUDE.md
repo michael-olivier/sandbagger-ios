@@ -4,7 +4,8 @@ Native SwiftUI golf league app. Read `docs/BRIEF.md` for users, MVP scope and sc
 
 - Users range from 20 to 80 and hold the phone in bright sun. Primary controls are at least 60pt, text is high contrast, and every screen must work at large Dynamic Type sizes.
 - The guiding principle is clarity and transparency: how to use the app is obvious, and everyone can see how a result came about, who changed it and why.
-- White cards on a #F9F4F8 page, with dark green text and buttons. The app is light mode only.
+- Colors and type follow the Figma design system: https://www.figma.com/design/FDx8N85XgOsqov2yj1lVmt/Sandbagger-App?node-id=379-15717. `Theme.swift` holds its palette, what each color is for, and the text styles (`.heading1` to `.smallPrint`, all Inter). Use those names in screens, never a raw color, `.title2` or `.system` text.
+- White cards on a #F9F9F9 page, with dark green text and round-ended green buttons. The app is light mode only.
 - Casual play is hidden, not deleted: see `Sandbagger/Features.swift`. UI tests show it with `-casualPlay`.
 - Log in is fake (`DemoLogin` picks a demo golfer, `PhoneAccounts` keeps sign ups on the phone). UI tests skip it and the splash with `-skipSplash`.
 - One person can hold several roles, each in one league: `LeagueStore.roles(in:)`. Use `playsInLeague` for matches and `isDirector` for Manage League. `isInLeague` means either.

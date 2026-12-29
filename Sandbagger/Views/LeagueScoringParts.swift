@@ -11,15 +11,15 @@ struct LeagueScoringHeader: View {
         HStack(spacing: 4) {
             circle("back", label: "Back", color: .ink, fill: .white, action: onBack)
             VStack(spacing: 2) {
-                Text(title).font(.title3.bold()).lineLimit(2).minimumScaleFactor(0.6)
-                Text(format.title).font(.caption)
+                Text(title).font(.body1Bold).lineLimit(2).minimumScaleFactor(0.6)
+                Text(format.title).font(.smallPrint)
             }
             .multilineTextAlignment(.center)
             .foregroundStyle(Color.ink)
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            circle("rules", label: "Rules", color: .white, fill: .heroGreen, action: onRules)
+            circle("rules", label: "Rules", color: .white, fill: .brandGreen, action: onRules)
         }
         // The buttons take up more room than their circles, so this lines the circles up with the cards.
         .padding(.horizontal, 12)
@@ -76,8 +76,8 @@ struct HoleSwitcher: View {
 
     private var title: some View {
         VStack(spacing: 0) {
-            Text("Hole \(number)").font(.title2.bold())
-            Text(par).font(.callout)
+            Text("Hole \(number)").font(.heading3)
+            Text(par).font(.body2)
         }
         .foregroundStyle(Color.ink)
         .fixedSize()
@@ -119,10 +119,10 @@ private struct HoleButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.callout.weight(.medium))
+            .font(.body2Medium)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .foregroundStyle(Color(red: 0x37 / 255, green: 0x37 / 255, blue: 0x37 / 255))
+            .foregroundStyle(Color.ink)
             .frame(minWidth: 105, maxWidth: typeSize >= .xxLarge ? .infinity : nil, minHeight: 40, alignment: edge)
             .opacity(configuration.isPressed ? 0.5 : 1)
             // Easier to hit than it looks.
@@ -151,21 +151,18 @@ struct LeagueStrokeRow: View {
             HStack(spacing: 8) {
                 Avatar(player: player, size: 40)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(player.firstName).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                    MatchDots(outcomes: outcomes, current: current)
-                    if received > 0 {
-                        Text(received == 1 ? "Gets a stroke" : "Gets \(received) strokes")
-                            .font(.footnote.weight(.semibold)).foregroundStyle(Color.heroGreen)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .accessibilityLabel("\(player.firstName) gets \(received == 1 ? "a stroke" : "\(received) strokes")")
+                    HStack(spacing: 8) {
+                        Text(player.firstName).font(.body1Bold).lineLimit(1).minimumScaleFactor(0.7)
+                        StrokeDots(count: received, name: player.firstName)
                     }
+                    MatchDots(outcomes: outcomes, current: current)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {
                 step("minus", by: -1, isOff: strokes <= 1, label: "One less stroke for \(player.name)")
                 Text("\(strokes)")
-                    .font(.system(size: 36, weight: .bold))
+                    .font(.interFixed(36, .bold))
                     .monospacedDigit()
                     .foregroundStyle(Color.ink)
                     .frame(minWidth: 32)
@@ -187,7 +184,7 @@ struct LeagueStrokeRow: View {
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
-                .background(Color.stepLime, in: .rect(cornerRadius: 8))
+                .background(Color.brandLime, in: .rect(cornerRadius: 8))
                 .opacity(isOff ? 0.35 : 1)
                 // Easier to hit than it looks.
                 .frame(width: 56, height: 64)
@@ -206,7 +203,34 @@ private struct StepButtonStyle: ButtonStyle {
     }
 }
 
-/// One dot per hole: green for won, an X for lost, gray for tied or being played, empty for still to come.
+/// One lime dot beside a golfer's name for each handicap stroke they get. More than five are hard to count at a glance,
+/// so those show as one dot and a number.
+struct StrokeDots: View {
+    let count: Int
+    let name: String
+    /// Beside the scorecard's small print.
+    var isSmall = false
+    @ScaledMetric(relativeTo: .title3) private var regular = 6.0
+    @ScaledMetric(relativeTo: .caption) private var small = 4.0
+    private var size: Double { isSmall ? small : regular }
+
+    var body: some View {
+        if count > 0 {
+            HStack(spacing: size * 0.35) {
+                ForEach(0..<(count > 5 ? 1 : count), id: \.self) { _ in Circle().fill(Color.brandLime).frame(width: size, height: size) }
+                if count > 5 { Text("\(count)").font(isSmall ? .smallPrintBold : .body2Bold) }
+            }
+            .foregroundStyle(Color.ink)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityLabel("\(name) gets \(count == 1 ? "a stroke" : "\(count) strokes")")
+        }
+    }
+}
+
+/// One circle per hole: a green check for won, a red X for lost, a gray dash for tied, empty for still to come.
+/// The hole being played, and holes with nobody to play against, are filled in gray.
 struct MatchDots: View {
     let outcomes: [Scoring.HoleOutcome]
     let current: Int
@@ -214,7 +238,7 @@ struct MatchDots: View {
     var body: some View {
         HStack(spacing: 2) {
             ForEach(outcomes.indices, id: \.self) { index in
-                dot(outcomes[index], isCurrent: index == current).frame(width: 8, height: 8)
+                dot(outcomes[index], isCurrent: index == current).frame(width: 9, height: 9)
             }
         }
         .accessibilityElement()
@@ -223,15 +247,19 @@ struct MatchDots: View {
 
     @ViewBuilder private func dot(_ outcome: Scoring.HoleOutcome, isCurrent: Bool) -> some View {
         switch outcome {
-        case .won: Circle().fill(Color.heroGreen)
-        case .lost: Image(systemName: "xmark").font(.system(size: 7, weight: .black)).foregroundStyle(Color(white: 0.6))
-        case .tied, .played: Circle().fill(Self.gray)
+        case .won: mark("checkmark", .successIcon)
+        case .lost: mark("xmark", .errorIcon)
+        case .tied: mark("minus", .quietIcon)
+        case .played: Circle().fill(Color.quietIcon)
         case .notPlayed:
-            if isCurrent { Circle().fill(Self.gray) } else { Circle().strokeBorder(Self.gray) }
+            if isCurrent { Circle().fill(Color.quietIcon) } else { Circle().strokeBorder(Color.quietIcon) }
         }
     }
 
-    private static let gray = Color(white: 0.85)
+    private func mark(_ symbol: String, _ color: Color) -> some View {
+        Circle().strokeBorder(color)
+            .overlay { Image(systemName: symbol).font(.system(size: 5, weight: .black)).foregroundStyle(color) }
+    }
 
     private var summary: String {
         func count(_ outcome: Scoring.HoleOutcome) -> Int { outcomes.count { $0 == outcome } }

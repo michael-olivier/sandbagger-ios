@@ -1,65 +1,150 @@
 import SwiftUI
 
-/// Sandbagger colors. Text pairs are chosen for reading in direct sun.
+/// The colors in the Sandbagger design system in Figma, by the names they have there.
 extension Color {
-    static let brandDark = Color(red: 0x1E / 255, green: 0x33 / 255, blue: 0x21 / 255)
-    static let brandGreen = Color(red: 0x2D / 255, green: 0x52 / 255, blue: 0x38 / 255)
+    static let primary900 = Color(hex: 0x112E1C)
+    static let primary800 = Color(hex: 0x163E25)
+    static let primary700 = Color(hex: 0x1C4D2F)
+    static let primary600 = Color(hex: 0x1E5232)
+    static let primary500 = Color(hex: 0x215D38)
+    static let primary400 = Color(hex: 0x25673E)
+    static let primary300 = Color(hex: 0xBBD0C3)
+    static let primary200 = Color(hex: 0xDEE8E2)
+    static let primary100 = Color(hex: 0xE9F0EC)
+
+    static let secondary900 = Color(hex: 0x475B1D)
+    static let secondary800 = Color(hex: 0x5F7926)
+    static let secondary700 = Color(hex: 0x779830)
+    static let secondary600 = Color(hex: 0x7EA233)
+    static let secondary500 = Color(hex: 0x8EB63A)
+    static let secondary400 = Color(hex: 0x9ECA40)
+    static let secondary300 = Color(hex: 0xE1EFC4)
+    static let secondary200 = Color(hex: 0xF0F7E2)
+    static let secondary100 = Color(hex: 0xF5FAEC)
+
+    static let neutral900 = Color(hex: 0x191919)
+    static let neutral800 = Color(hex: 0x212121)
+    static let neutral700 = Color(hex: 0x292929)
+    static let neutral600 = Color(hex: 0x2C2C2C)
+    static let neutral500 = Color(hex: 0x323232)
+    static let neutral400 = Color(hex: 0x373737)
+    static let neutral300 = Color(hex: 0xC1C1C1)
+    static let neutral200 = Color(hex: 0xE1E1E1)
+    static let neutral100 = Color(hex: 0xF9F9F9)
+
+    static let successText = Color(hex: 0x224124), successIcon = Color(hex: 0x9ECA40), successFill = Color(hex: 0xEBF4D7)
+    static let warningText = Color(hex: 0x826219), warningIcon = Color(hex: 0xEEB52F), warningFill = Color(hex: 0xFBEDCD)
+    static let errorText = Color(hex: 0x92352B), errorIcon = Color(hex: 0xE05242), errorFill = Color(hex: 0xF8D5D2)
+    static let infoText = Color(hex: 0x195278), infoIcon = Color(hex: 0x3195D8), infoFill = Color(hex: 0xCEE6F6)
+    static let quietText = Color(hex: 0x6A6262), quietIcon = Color(hex: 0xC1C1C1), quietFill = Color(hex: 0xF0F0F0)
+
+    private init(hex: Int) {
+        self.init(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+/// What each color is for. Screens use these, so a color changes in one place.
+extension Color {
+    /// Titles and words.
+    static let brandDark = primary900
+    /// Main buttons, links and anything selected.
+    static let brandGreen = primary500
     /// The next event on Home.
-    static let heroGreen = Color(red: 0x14 / 255, green: 0x53 / 255, blue: 0x2D / 255)
-    static let brandLime = Color(red: 0xA7 / 255, green: 0xC9 / 255, blue: 0x57 / 255)
-    /// Near-black for titles and numbers in league scoring.
-    static let ink = Color(white: 0.2)
+    static let heroGreen = primary700
+    /// Date blocks, stroke dots and the + and \u{2212} buttons.
+    static let brandLime = secondary400
+    /// Titles and numbers in league scoring.
+    static let ink = neutral400
     /// Holes won, on the scorecard.
-    static let wonGreen = Color(red: 0xDD / 255, green: 0xEC / 255, blue: 0xBC / 255)
-    /// The + and \u{2212} buttons in league scoring.
-    static let stepLime = Color(red: 0x9E / 255, green: 0xCA / 255, blue: 0x40 / 255)
-    /// Buttons that erase something. Darker than the system red, to read in the sun.
-    static let deleteRed = Color(red: 0xB4 / 255, green: 0x1C / 255, blue: 0x1C / 255)
-    static let brandCream = Color(red: 0xF2 / 255, green: 0xE8 / 255, blue: 0xCF / 255)
-    static let brandHighlight = Color(red: 0xE5 / 255, green: 0xED / 255, blue: 0xC9 / 255)
-    static let pageBackground = Color(red: 0xF9 / 255, green: 0xF4 / 255, blue: 0xF8 / 255)
-    static let softText = Color(red: 0x3D / 255, green: 0x52 / 255, blue: 0x38 / 255)
+    static let wonGreen = secondary300
+    /// Buttons that erase something.
+    static let deleteRed = errorText
+    /// The golfer using the phone, or whatever is chosen, in a list.
+    static let brandHighlight = successFill
+    static let pageBackground = neutral100
+    static let outline = neutral200
+    /// Details and hints. Darker than the gray on the Figma cards, which is too faint to read in the sun.
+    static let softText = quietText
+}
+
+/// The text styles in the Sandbagger design system, all in Inter.
+/// Body sizes are Figma's. Its headings (60, 48 and 40) are sized for a big screen, so these are smaller, down to the 24 on its cards.
+/// Every style grows with the text size chosen in iOS Settings.
+extension Font {
+    static let heading1 = inter(34, .bold, .largeTitle)
+    static let heading2 = inter(28, .bold, .title)
+    static let heading3 = inter(24, .semibold, .title2)
+    static let body1 = inter(18, .medium, .title3)
+    static let body1Bold = inter(18, .bold, .title3)
+    static let body2 = inter(16, .regular, .body)
+    static let body2Medium = inter(16, .medium, .body)
+    static let body2Bold = inter(16, .semibold, .body)
+    /// Not in Figma's list, but used on its cards.
+    static let caption = inter(14, .regular, .footnote)
+    static let captionMedium = inter(14, .medium, .footnote)
+    /// The scorecard, where nine holes have to fit side by side.
+    static let smallPrint = inter(12, .regular, .caption)
+    static let smallPrintBold = inter(12, .semibold, .caption)
+
+    private static func inter(_ size: CGFloat, _ weight: Weight, _ style: TextStyle) -> Font {
+        custom("Inter", size: size, relativeTo: style).weight(weight)
+    }
+
+    /// The big score numbers and initials, which stay the size of what holds them.
+    static func interFixed(_ size: CGFloat, _ weight: Weight) -> Font { custom("Inter", fixedSize: size).weight(weight) }
+}
+
+/// The titles iOS draws at the top of each screen.
+@MainActor enum BarTitles {
+    /// Runs once, the first time it is read.
+    static let useInter: Void = {
+        func font(_ size: CGFloat, _ weight: UIFont.Weight, _ style: UIFont.TextStyle) -> UIFont {
+            let descriptor = UIFontDescriptor(fontAttributes: [
+                .family: "Inter", .traits: [UIFontDescriptor.TraitKey.weight: weight],
+            ])
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: size))
+        }
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: font(34, .bold, .largeTitle), .foregroundColor: UIColor(Color.neutral900)]
+        bar.titleTextAttributes = [.font: font(16, .semibold, .headline), .foregroundColor: UIColor(Color.neutral900)]
+    }()
 }
 
 extension ShapeStyle where Self == Color {
     static var softText: Color { Color.softText }
 }
 
-/// The main action on a screen: full width and hard to miss.
+/// The main action on a screen: full width and hard to miss. Primary is green, secondary is white.
+/// Taller than Figma's 48, so it is easy to hit with a glove on.
 struct BigButtonStyle: ButtonStyle {
     var isPrimary = true
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.title3.bold())
+            .font(.body1)
             .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .padding(.horizontal, 12)
-            .foregroundStyle(isPrimary ? .white : Color.brandGreen)
-            .background(isPrimary ? Color.brandGreen : .white, in: .rect(cornerRadius: 16))
-            .overlay { RoundedRectangle(cornerRadius: 16).stroke(Color.brandGreen, lineWidth: 2) }
-            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .buttonSurface(isPrimary: isPrimary, isPressed: configuration.isPressed)
+            .opacity(isEnabled ? 1 : 0.4)
             .contentShape(.rect)
     }
 }
 
 /// The white button on the large event card.
 struct CardButtonStyle: ButtonStyle {
-    /// Grows with the text size chosen in iOS Settings.
-    @ScaledMetric(relativeTo: .body) private var fontSize = 14
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: fontSize, weight: .bold))
+            .font(.body2Medium)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 38)
-            .foregroundStyle(Color.brandGreen)
-            .background(.white, in: .rect(cornerRadius: 10))
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .buttonSurface(isPrimary: false, isPressed: configuration.isPressed)
             // Easier to hit than it looks.
-            .padding(.vertical, 11)
+            .padding(.vertical, 10)
             .contentShape(.rect)
     }
 }
@@ -71,10 +156,27 @@ extension View {
             .cardSurface()
     }
 
+    /// Figma's button colors. The ends are round until large text needs more than one line.
+    func buttonSurface(isPrimary: Bool, isPressed: Bool = false) -> some View {
+        foregroundStyle(isPrimary ? .white : Color.neutral900)
+            .background(
+                isPrimary ? (isPressed ? Color.primary800 : .brandGreen) : (isPressed ? .neutral200 : .white),
+                in: .rect(cornerRadius: 30))
+            .overlay { if !isPrimary { RoundedRectangle(cornerRadius: 30).strokeBorder(Color.outline) } }
+    }
+
+    /// A box to type in.
+    func inputSurface() -> some View {
+        font(.body1)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .cardSurface(cornerRadius: 8)
+    }
+
     /// A white (or highlighted) panel with a thin outline, so it stands out from the page.
-    func cardSurface(_ fill: Color = .white, cornerRadius: CGFloat = 16) -> some View {
+    func cardSurface(_ fill: Color = .white, cornerRadius: CGFloat = 24) -> some View {
         background(fill, in: .rect(cornerRadius: cornerRadius))
-            .overlay { RoundedRectangle(cornerRadius: cornerRadius).stroke(Color.brandDark.opacity(0.18)) }
+            .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(Color.outline) }
     }
 }
 
@@ -92,14 +194,12 @@ struct ChoicePicker<Value: Hashable>: View {
                 let isSelected = option.value == selection
                 Button { selection = option.value } label: {
                     Text(option.title)
-                        .font(.headline)
+                        .font(.body2Medium)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .padding(.horizontal, 6)
-                        .foregroundStyle(isSelected ? .white : Color.brandGreen)
-                        .background(isSelected ? Color.brandGreen : .white, in: .rect(cornerRadius: 14))
-                        .overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.brandGreen, lineWidth: 1.5) }
+                        .buttonSurface(isPrimary: isSelected)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -120,5 +220,6 @@ struct Page<Content: View>: View {
         }
         .background(Color.pageBackground)
         .foregroundStyle(Color.brandDark)
+        .font(.body2)
     }
 }

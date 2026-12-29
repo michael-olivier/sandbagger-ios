@@ -20,10 +20,10 @@ struct LeagueView: View {
         NavigationStack(path: $pages) {
             Page {
                 if store.isInLeague {
-                    Text(store.league.name).font(.title3)
+                    Text(store.league.name).font(.body1)
                     if let match = store.myWeek, store.status(of: match) != .done { thisWeek(match) }
                     if store.playsInLeague, let substitute = store.substitute(for: store.currentUserID) {
-                        Label("\(substitute.name) is playing for you this week", systemImage: "info.circle.fill").font(.headline).card()
+                        Label("\(substitute.name) is playing for you this week", systemImage: "info.circle.fill").font(.body2Bold).card()
                     }
                     if store.isDirector {
                         NavigationLink("Manage League", value: LeaguePage.manage).buttonStyle(BigButtonStyle(isPrimary: false))
@@ -37,7 +37,7 @@ struct LeagueView: View {
                     case .rules: RulesList(event: store.currentWeek)
                     }
                 } else {
-                    Text("You're not in a league yet").font(.title2.bold())
+                    Text("You're not in a league yet").font(.heading3)
                     JoinLeagueCards()
                 }
             }
@@ -63,9 +63,9 @@ struct LeagueView: View {
     private func thisWeek(_ match: Event) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Your match this week").font(.headline).foregroundStyle(.softText)
-                Text(store.title(of: match)).font(.title2.bold())
-                Text("\(match.date.formatted(.dateTime.hour().minute())) \u{2022} \(match.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.body)
+                Text("Your match this week").font(.body2Bold).foregroundStyle(.softText)
+                Text(store.title(of: match)).font(.heading3)
+                Text("\(match.date.formatted(.dateTime.hour().minute())) \u{2022} \(match.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.body2)
             }
             .accessibilityElement(children: .combine)
             EventAction(event: match) { onScore(match) }
@@ -79,9 +79,9 @@ struct LeagueView: View {
         let event = store.weeks[weekIndex]
         let rows = store.leaderboard(event)
         WeekPicker(weeks: store.weeks, index: Binding { weekIndex } set: { week = $0 })
-        Text("Team matches").font(.title2.bold())
+        Text("Team matches").font(.heading3)
         ForEach(event.matchups) { MatchCard(event: event, matchup: $0) }
-        Text("Best scores").font(.title2.bold())
+        Text("Best scores").font(.heading3)
         LeaderboardList(rows: rows, ranking: .net, event: event)
     }
 
@@ -89,19 +89,19 @@ struct LeagueView: View {
 
     @ViewBuilder private var seasonBoard: some View {
         Text("Teams are ranked by points. A match is worth up to 3 points: \(store.currentWeek.format.pointsSummary) A tie is worth half a point each.")
-            .font(.body)
+            .font(.body2)
         ForEach(store.standings) { row in
             HStack(spacing: 14) {
-                Text("\(row.place)").font(.title.bold()).frame(minWidth: 32)
+                Text("\(row.place)").font(.heading2).frame(minWidth: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.team.name).font(.title3.bold())
-                    Text(row.record).font(.body).foregroundStyle(.softText)
-                    ForEach(store.adjustments(for: row.team), id: \.self) { Text($0).font(.body.weight(.semibold)) }
+                    Text(row.team.name).font(.body1Bold)
+                    Text(row.record).font(.body2).foregroundStyle(.softText)
+                    ForEach(store.adjustments(for: row.team), id: \.self) { Text($0).font(.body2Bold) }
                 }
                 Spacer()
                 VStack {
-                    Text(Scoring.pointsLabel(row.points)).font(.title.bold()).monospacedDigit()
-                    Text(row.points > 0 && row.points <= 1 ? "point" : "points").font(.callout)
+                    Text(Scoring.pointsLabel(row.points)).font(.heading2).monospacedDigit()
+                    Text(row.points > 0 && row.points <= 1 ? "point" : "points").font(.body2)
                 }
             }
             .card()
@@ -119,8 +119,8 @@ struct WeekPicker: View {
         HStack {
             button("chevron.left", by: -1, label: "Previous week")
             VStack {
-                Text(weeks[index].name).font(.title.bold())
-                Text(weeks[index].date.formatted(.dateTime.month().day())).font(.body)
+                Text(weeks[index].name).font(.heading2)
+                Text(weeks[index].date.formatted(.dateTime.month().day())).font(.body2)
             }
             .frame(maxWidth: .infinity)
             button("chevron.right", by: 1, label: "Next week")
@@ -129,7 +129,7 @@ struct WeekPicker: View {
 
     private func button(_ symbol: String, by amount: Int, label: String) -> some View {
         Button { index += amount } label: {
-            Image(systemName: symbol).font(.title2.bold()).frame(width: 60, height: 60)
+            Image(systemName: symbol).font(.heading3).frame(width: 60, height: 60)
         }
         .disabled(!weeks.indices.contains(index + amount))
         .opacity(weeks.indices.contains(index + amount) ? 1 : 0.2)

@@ -13,21 +13,21 @@ struct MatchCard: View {
                 teamLine(matchup.away.name, result.awayPoints, won: result.awayPoints > result.homePoints)
                 DisclosureGroup("How the points were won") {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(result.lines) { Text(explain($0)).font(.body) }
+                        ForEach(result.lines) { Text(explain($0)).font(.body2) }
                         if event.format == .matchPlay {
                             ForEach(store.strokeNotes(for: matchup, in: event), id: \.self) {
-                                Text($0).font(.body).foregroundStyle(.softText)
+                                Text($0).font(.body2).foregroundStyle(.softText)
                             }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 8)
                 }
-                .font(.headline)
+                .font(.body2Bold)
             } else {
-                Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.title3.bold())
+                Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.body1Bold)
                 let missing = matchup.playerIDs.filter { !store.card(event: event, playerID: $0).isSubmitted }.map { store.player($0).firstName }
-                Text("Waiting for scores from \(missing.formatted(.list(type: .and)))").font(.body)
+                Text("Waiting for scores from \(missing.formatted(.list(type: .and)))").font(.body2)
             }
             let changes = store.corrections(in: event, for: matchup.playerIDs)
             if !changes.isEmpty {
@@ -37,7 +37,7 @@ struct MatchCard: View {
                 } label: {
                     Label("Score adjusted: see what changed", systemImage: "pencil.circle.fill").multilineTextAlignment(.leading)
                 }
-                .font(.headline)
+                .font(.body2Bold)
             }
         }
         .card()
@@ -50,7 +50,7 @@ struct MatchCard: View {
             Spacer()
             Text(Scoring.pointsLabel(points)).bold().monospacedDigit()
         }
-        .font(.title3)
+        .font(.body1)
         .accessibilityElement(children: .combine)
     }
 
@@ -85,25 +85,25 @@ struct LeaderboardList: View {
         Text(ranking == .net
             ? "Net means total strokes minus handicap strokes. Lowest wins."
             : "Gross means total strokes, with no handicap. Lowest wins.")
-            .font(.body)
+            .font(.body2)
         if rows.isEmpty {
-            Text("No scores have been submitted yet.").font(.title3).card()
+            Text("No scores have been submitted yet.").font(.body1).card()
         }
         ForEach(rows) { row in
             let score = ranking == .net ? row.net : row.gross
             let par = event.par(for: store.player(row.playerID))
             HStack(spacing: 12) {
-                Text(row.placeLabel).font(.title2.bold()).frame(minWidth: 44, alignment: .leading)
+                Text(row.placeLabel).font(.heading3).frame(minWidth: 44, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.player(row.playerID).name).font(.title3.bold())
+                    Text(store.player(row.playerID).name).font(.body1Bold)
                     Text(ranking == .net ? "\(row.gross) strokes, \(row.handicap) handicap" : score == par ? "Even par" : "\(Scoring.toPar(score, par: par)) to par")
-                        .font(.body).foregroundStyle(.softText)
+                        .font(.body2).foregroundStyle(.softText)
                     if let adjustment = store.adjustment(of: row.playerID, in: event) {
-                        Text(adjustment).font(.body.weight(.semibold))
+                        Text(adjustment).font(.body2Bold)
                     }
                 }
                 Spacer()
-                Text("\(score)").font(.title.bold()).monospacedDigit()
+                Text("\(score)").font(.heading2).monospacedDigit()
             }
             .padding(14)
             .cardSurface(row.playerID == store.currentUserID ? .brandHighlight : .white)

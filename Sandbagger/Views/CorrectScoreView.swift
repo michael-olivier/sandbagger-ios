@@ -9,13 +9,13 @@ struct PickScoreView: View {
     var body: some View {
         let index = week ?? store.weeks.count - 1, event = store.weeks[index]
         Page {
-            Text("Tap the golfer whose score is wrong.").font(.title2.bold())
-            Text("Only a league director can change a submitted score. Both teams are told what changed and why.").font(.body)
+            Text("Tap the golfer whose score is wrong.").font(.heading3)
+            Text("Only a league director can change a submitted score. Both teams are told what changed and why.").font(.body2)
             WeekPicker(weeks: store.weeks, index: Binding { index } set: { week = $0 })
             ForEach(event.matchups) { matchup in
                 let submitted = matchup.playerIDs.filter { store.card(event: event, playerID: $0).isSubmitted }
                 if !submitted.isEmpty {
-                    Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.title3.bold())
+                    Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.body1Bold)
                     ForEach(submitted, id: \.self) { id in
                         NavigationLink(value: LeaguePage.correctScore(event, store.player(id))) {
                             LinkRow(title: store.player(id).name, detail: detail(id, in: event))
@@ -24,7 +24,7 @@ struct PickScoreView: View {
                     }
                 }
             }
-            Text("Scores that aren't submitted yet aren't listed. Golfers can still change those.").font(.callout).foregroundStyle(.softText)
+            Text("Scores that aren't submitted yet aren't listed. Golfers can still change those.").font(.body2).foregroundStyle(.softText)
         }
         .navigationTitle("Correct a Score")
         .navigationBarTitleDisplayMode(.large)
@@ -50,34 +50,34 @@ struct CorrectScoreView: View {
         let card = store.card(event: event, playerID: golfer.id)
         let changes = store.corrections(in: event, for: [golfer.id])
         Page {
-            Text("\(event.name), \(card.gross ?? 0) strokes in all").font(.title3)
+            Text("\(event.name), \(card.gross ?? 0) strokes in all").font(.body1)
             if let error = store.saveError {
-                Label(error, systemImage: "exclamationmark.triangle.fill").font(.headline).card()
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(.body2Bold).card()
             }
-            Text("Which hole is wrong?").font(.title2.bold())
+            Text("Which hole is wrong?").font(.heading3)
             ChoicePicker(
                 options: event.holes.indices.map { (Optional($0), "Hole \(event.holes[$0].number): \(card.strokes[$0] ?? 0)") },
                 selection: Binding { hole } set: { hole = $0; strokes = $0.flatMap { card.strokes[$0] } ?? 0 },
                 columns: 3)
             if let hole {
-                Text("What should hole \(event.holes[hole].number) be?").font(.title2.bold())
+                Text("What should hole \(event.holes[hole].number) be?").font(.heading3)
                 LeagueStrokeRow(
                     player: golfer, outcomes: store.outcomes(for: golfer.id, in: event), current: hole,
                     received: store.strokesReceived(by: golfer.id, in: event)[hole],
                     maximum: Scoring.leagueMaximum(par: event.holes(for: golfer)[hole].par), strokes: $strokes)
-                Text("Why is it changing?").font(.title2.bold())
+                Text("Why is it changing?").font(.heading3)
                 ChoicePicker(options: ScoreCorrection.Reason.allCases.map { (Optional($0), $0.rawValue) }, selection: $reason, columns: 1)
                 Button("Change Score") { isConfirming = true }
                     .buttonStyle(BigButtonStyle())
                     .disabled(reason == nil || strokes == card.strokes[hole])
                 if strokes == card.strokes[hole] {
-                    Text("Tap + or \u{2212} to set the right score first.").font(.body)
+                    Text("Tap + or \u{2212} to set the right score first.").font(.body2)
                 } else if reason == nil {
-                    Text("Pick a reason first. Both teams will see it.").font(.body)
+                    Text("Pick a reason first. Both teams will see it.").font(.body2)
                 }
             }
             if !changes.isEmpty {
-                Text("Changes so far").font(.title2.bold())
+                Text("Changes so far").font(.heading3)
                 ForEach(changes) { CorrectionDetails(correction: $0).card() }
             }
         }
@@ -108,10 +108,10 @@ struct CorrectionDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(store.summary(of: correction)).font(.body.weight(.semibold))
-            Text("Reason: \(correction.reason.rawValue)").font(.body)
-            Text(store.effect(of: correction)).font(.body)
-            Text("Changed \(correction.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.callout).foregroundStyle(.softText)
+            Text(store.summary(of: correction)).font(.body2Bold)
+            Text("Reason: \(correction.reason.rawValue)").font(.body2)
+            Text(store.effect(of: correction)).font(.body2)
+            Text("Changed \(correction.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.body2).foregroundStyle(.softText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -127,8 +127,8 @@ struct CorrectionNotice: View {
     var body: some View {
         if let (event, matchup) = store.match(of: correction) {
             VStack(alignment: .leading, spacing: 12) {
-                Label("A score in your match was changed", systemImage: "pencil.circle.fill").font(.title3.bold())
-                Text("\(event.name), \(matchup.home.name) vs. \(matchup.away.name)").font(.body)
+                Label("A score in your match was changed", systemImage: "pencil.circle.fill").font(.body1Bold)
+                Text("\(event.name), \(matchup.home.name) vs. \(matchup.away.name)").font(.body2)
                 CorrectionDetails(correction: correction)
                 Button("View Scorecard") { isShowingScorecard = true }.buttonStyle(BigButtonStyle(isPrimary: false))
                 Button("OK, Got It") { store.markRead(correction) }.buttonStyle(BigButtonStyle())

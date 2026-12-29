@@ -11,7 +11,7 @@ struct DemoProfilesView: View {
     var body: some View {
         NavigationStack {
             Page {
-                Text("See the app as a different golfer. Each one keeps their own scores.").font(.title3)
+                Text("See the app as a different golfer. Each one keeps their own scores.").font(.body1)
                 ForEach(DemoProfile.demos) { row($0) }
                 Button("Start \(store.me.firstName) Over") { isConfirming = true }
                     .buttonStyle(BigButtonStyle(isPrimary: false))
@@ -20,7 +20,7 @@ struct DemoProfilesView: View {
             .navigationTitle("Demo Profiles")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.font(.headline) }
+                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.font(.body2Bold) }
             }
             .alert("Start \(store.me.firstName) over?", isPresented: $isConfirming) {
                 Button("Start Over", role: .destructive, action: onStartOver)
@@ -36,11 +36,11 @@ struct DemoProfilesView: View {
         return Button { onPick(profile) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.player(profile.playerID).name).font(.title3.bold())
-                    Text(profile.summary).font(.body).foregroundStyle(.softText)
+                    Text(store.player(profile.playerID).name).font(.body1Bold)
+                    Text(profile.summary).font(.body2).foregroundStyle(.softText)
                 }
                 Spacer(minLength: 0)
-                if isCurrent { Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(Color.brandGreen) }
+                if isCurrent { Image(systemName: "checkmark.circle.fill").font(.heading3).foregroundStyle(Color.brandGreen) }
             }
             .multilineTextAlignment(.leading)
             .padding(16)

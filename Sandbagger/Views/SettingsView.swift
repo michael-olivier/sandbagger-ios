@@ -18,15 +18,15 @@ struct SettingsView: View {
         let me = store.me
         NavigationStack {
             Page {
-                Text("Your profile").font(.title2.bold())
+                Text("Your profile").font(.heading3)
                 NavigationLink(value: me) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(me.name).font(.title3.bold())
-                            Text(store.isInLeague ? store.place(of: me.id) : "Not in a league").font(.body).foregroundStyle(.softText)
+                            Text(me.name).font(.body1Bold)
+                            Text(store.isInLeague ? store.place(of: me.id) : "Not in a league").font(.body2).foregroundStyle(.softText)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").font(.headline).accessibilityHidden(true)
+                        Image(systemName: "chevron.right").font(.body2Bold).accessibilityHidden(true)
                     }
                     .card()
                     .contentShape(.rect)
@@ -36,7 +36,7 @@ struct SettingsView: View {
                 if store.isInLeague { note(store.league.name, leagueDetail) }
                 note("Handicap", "GHIN is not connected yet, so handicaps are samples.")
                 note("Your scores", "Scores you enter are saved only on this phone.")
-                Text("Sandbagger \(version)").font(.callout).foregroundStyle(.softText)
+                Text("Sandbagger \(version)").font(.body2).foregroundStyle(.softText)
             }
             .navigationTitle("Settings")
             .navigationDestination(for: Player.self) { PlayerDetailView(player: $0) }
@@ -45,8 +45,8 @@ struct SettingsView: View {
 
     private func note(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.title3.bold())
-            Text(detail).font(.body)
+            Text(title).font(.body1Bold)
+            Text(detail).font(.body2)
         }
         .card()
         .accessibilityElement(children: .combine)

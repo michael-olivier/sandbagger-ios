@@ -36,22 +36,22 @@ struct CasualSetupView: View {
     var body: some View {
         NavigationStack {
             Page {
-                Text("Course").font(.title2.bold())
+                Text("Course").font(.heading3)
                 courseCard
-                Text("Holes").font(.title2.bold())
+                Text("Holes").font(.heading3)
                 ChoicePicker(options: [(9, "9 holes"), (18, "18 holes")], selection: $holeCount)
                 if isWithFriends {
-                    Text("Golfers").font(.title2.bold())
+                    Text("Golfers").font(.heading3)
                     golfers
-                    Text("Game").font(.title2.bold())
-                    Text("You'll keep score for everyone, whichever game you pick.").font(.body)
+                    Text("Game").font(.heading3)
+                    Text("You'll keep score for everyone, whichever game you pick.").font(.body2)
                     games
                 }
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 10) {
-                    if let problem { Text(problem).font(.headline).multilineTextAlignment(.center) }
+                    if let problem { Text(problem).font(.body2Bold).multilineTextAlignment(.center) }
                     Button("Start Round", action: startRound)
                         .buttonStyle(BigButtonStyle())
                         .disabled(problem != nil)
@@ -71,7 +71,7 @@ struct CasualSetupView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") { dismiss() }.font(.headline)
+                    Button("Close") { dismiss() }.font(.body2Bold)
                 }
             }
         }
@@ -80,12 +80,12 @@ struct CasualSetupView: View {
     private var courseCard: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(course.name).font(.title3.bold())
-                Text("\(course.city), \(course.state)").font(.body).foregroundStyle(.softText)
+                Text(course.name).font(.body1Bold)
+                Text("\(course.city), \(course.state)").font(.body2).foregroundStyle(.softText)
             }
             Spacer()
             Button("Change") { isChangingCourse = true }
-                .font(.headline).frame(minHeight: 44)
+                .font(.body2Bold).frame(minHeight: 44)
                 .accessibilityLabel("Change course")
         }
         .card()
@@ -94,13 +94,13 @@ struct CasualSetupView: View {
     // MARK: Golfers
 
     @ViewBuilder private var golfers: some View {
-        Text("\(store.player(store.currentUserID).name) (you)").font(.title3.bold()).card()
+        Text("\(store.player(store.currentUserID).name) (you)").font(.body1Bold).card()
         ForEach(friends) { friend in
             HStack {
-                Text(friend.name).font(.title3.bold())
+                Text(friend.name).font(.body1Bold)
                 Spacer()
                 Button("Remove") { friends.removeAll { $0 == friend } }
-                    .font(.headline).frame(minHeight: 44)
+                    .font(.body2Bold).frame(minHeight: 44)
                     .accessibilityLabel("Remove \(friend.name)")
             }
             .card()
@@ -108,12 +108,11 @@ struct CasualSetupView: View {
         if friends.count < Self.maxFriends {
             TextField("Add a friend's name", text: $name,
                       prompt: Text("Add a friend's name").foregroundStyle(.softText))
-                .font(.title3)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .onSubmit { if !typedName.isEmpty { add(.guest(named: typedName)) } }
-                .card()
+                .inputSurface()
             ForEach(suggestions) { player in
                 Button("Add \(player.name) from your league") { add(player) }
                     .buttonStyle(BigButtonStyle(isPrimary: false))
@@ -138,12 +137,12 @@ struct CasualSetupView: View {
         Button { isShowingOtherGames.toggle() } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Other Games").font(.title3.bold())
-                    Text("Wolf, Skins, Bingo Bango Bongo, Six-Six-Six").font(.body).foregroundStyle(.softText)
+                    Text("Other Games").font(.body1Bold)
+                    Text("Wolf, Skins, Bingo Bango Bongo, Six-Six-Six").font(.body2).foregroundStyle(.softText)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer()
-                Image(systemName: isShowingOtherGames ? "chevron.up" : "chevron.down").font(.title3.bold())
+                Image(systemName: isShowingOtherGames ? "chevron.up" : "chevron.down").font(.body1Bold)
             }
             .card()
             .contentShape(.rect)
@@ -162,18 +161,18 @@ struct CasualSetupView: View {
         return Button { game = option } label: {
             HStack(spacing: 14) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title.bold())
+                    .font(.heading2)
                     .foregroundStyle(Color.brandGreen)
                     .opacity(reason == nil ? 1 : 0.3)
                 VStack(alignment: .leading, spacing: 2) {
                     Group {
-                        Text(option.title).font(.title3.bold())
-                        Text(option.summary).font(.body).foregroundStyle(.softText)
+                        Text(option.title).font(.body1Bold)
+                        Text(option.summary).font(.body2).foregroundStyle(.softText)
                     }
                     .opacity(reason == nil ? 1 : 0.6)
                     // The reason stays at full strength so it can be read in the sun.
-                    if let reason { Text(reason).font(.body.bold()) }
-                    if isSelected, let note = option.trackingNote { Text(note).font(.body) }
+                    if let reason { Text(reason).font(.body2Bold) }
+                    if isSelected, let note = option.trackingNote { Text(note).font(.body2) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -206,8 +205,8 @@ struct GameNote: View {
     let game: Game
 
     var body: some View {
-        Text(game.title).font(.title2.bold())
-        if let note = game.trackingNote { Text(note).font(.body) }
+        Text(game.title).font(.heading3)
+        if let note = game.trackingNote { Text(note).font(.body2) }
     }
 }
 

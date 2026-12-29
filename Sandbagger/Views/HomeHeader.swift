@@ -20,7 +20,7 @@ struct WelcomeHeader: View {
 
     private var content: some View {
         HStack(spacing: 12) {
-            Text(greeting).font(.title2.bold()).multilineTextAlignment(.leading)
+            Text(greeting).font(.heading3).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Avatar(player: store.me, size: 48)
         }
@@ -45,7 +45,7 @@ struct Avatar: View {
     var size: CGFloat = 36
 
     private static let looks: [(fill: Color, text: Color)] = [
-        (.brandGreen, .white), (.brandLime, .brandDark), (.brandCream, .brandDark), (.brandDark, .white),
+        (.brandGreen, .white), (.brandLime, .brandDark), (.secondary300, .brandDark), (.brandDark, .white),
     ]
 
     var body: some View {
@@ -66,7 +66,7 @@ struct Avatar: View {
         // Not `hashValue`, which changes every time the app starts.
         let look = Self.looks[player.id.unicodeScalars.reduce(0) { $0 + Int($1.value) } % Self.looks.count]
         return Text(player.initials.prefix(2).uppercased())
-            .font(.system(size: size * 0.36, weight: .bold))
+            .font(.interFixed(size * 0.36, .bold))
             .foregroundStyle(look.text)
             .frame(width: size, height: size)
             .background(look.fill)
@@ -147,10 +147,10 @@ struct StatCards: View {
             HStack(spacing: 6) {
                 Image("StatIcons/\(icon)").resizable().frame(width: 20, height: 20)
                     .foregroundStyle(Color.brandLime).accessibilityHidden(true)
-                Text(title).font(.footnote.weight(.medium)).foregroundStyle(.softText)
+                Text(title).font(.captionMedium).foregroundStyle(.softText)
             }
-            Text(value).font(.largeTitle.bold()).monospacedDigit()
-            detail().font(.subheadline).foregroundStyle(.softText)
+            Text(value).font(.heading1).monospacedDigit()
+            detail().font(.caption).foregroundStyle(.softText)
         }
         .fixedSize()
         .padding(16)

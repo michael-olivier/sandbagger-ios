@@ -11,7 +11,7 @@ struct PlayView: View {
             Page {
                 if let round = store.unfinishedCasualRound {
                     NextEventCard(event: round) { start = .event(round) }
-                    Text("Finish or delete this round to start a new one.").font(.body)
+                    Text("Finish or delete this round to start a new one.").font(.body2)
                 } else {
                     choice("On Your Own", symbol: "figure.golf", detail: "Just keep my score") {
                         start = .casualRound(withFriends: false)
@@ -21,7 +21,7 @@ struct PlayView: View {
                     }
                 }
                 if !store.finishedCasualRounds.isEmpty {
-                    Text("Past casual rounds").font(.title2.bold()).padding(.top, 8)
+                    Text("Past casual rounds").font(.heading3).padding(.top, 8)
                     ForEach(store.finishedCasualRounds) { round in
                         NavigationLink(value: round) { pastRound(round) }.buttonStyle(.plain)
                     }
@@ -51,12 +51,12 @@ struct PlayView: View {
                         .background(Color.brandGreen, in: .rect(cornerRadius: 16))
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.title2.bold())
-                    Text(detail).font(.body).foregroundStyle(.softText)
+                    Text(title).font(.heading3)
+                    Text(detail).font(.body2).foregroundStyle(.softText)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.title3.bold())
+                Image(systemName: "chevron.right").font(.body1Bold)
             }
             .card()
             .contentShape(.rect)
@@ -68,15 +68,15 @@ struct PlayView: View {
     private func pastRound(_ round: Event) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(round.course.name).font(.title3.bold())
-                if let game = round.game { Text(game.title).font(.body.weight(.semibold)) }
-                Text("\(round.date.formatted(.dateTime.month().day())), \(round.holeCount) holes").font(.body)
+                Text(round.course.name).font(.body1Bold)
+                if let game = round.game { Text(game.title).font(.body2Bold) }
+                Text("\(round.date.formatted(.dateTime.month().day())), \(round.holeCount) holes").font(.body2)
             }
             Spacer()
             if let gross = store.card(event: round, playerID: store.currentUserID).gross {
-                Text("\(gross)  (\(Scoring.toPar(gross, par: round.par(for: store.me))))").font(.title3.bold())
+                Text("\(gross)  (\(Scoring.toPar(gross, par: round.par(for: store.me))))").font(.body1Bold)
             }
-            Image(systemName: "chevron.right").font(.headline).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.body2Bold).accessibilityHidden(true)
         }
         .card()
         .contentShape(.rect)

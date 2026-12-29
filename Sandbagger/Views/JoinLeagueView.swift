@@ -9,29 +9,29 @@ struct JoinLeagueCards: View {
         Group {
             if store.profile == .justJoined {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Just joined a league?").font(.title2.bold())
-                    Text("Connect to see your matches and enter your scores. It takes about a minute.").font(.title3)
+                    Text("Just joined a league?").font(.heading3)
+                    Text("Connect to see your matches and enter your scores. It takes about a minute.").font(.body1)
                     Button("Connect to Your League") { isConnecting = true }.buttonStyle(BigButtonStyle())
                 }
                 .card()
             } else {
                 ForEach(store.requestedLeagues) { league in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Waiting to hear back").font(.headline).foregroundStyle(.softText)
-                        Text(league.name).font(.title2.bold())
-                        Text("\(league.director) runs this league and will reply by email.").font(.body)
+                        Text("Waiting to hear back").font(.body2Bold).foregroundStyle(.softText)
+                        Text(league.name).font(.heading3)
+                        Text("\(league.director) runs this league and will reply by email.").font(.body2)
                     }
                     .card()
                     .accessibilityElement(children: .combine)
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Find a league near you").font(.title2.bold())
-                    Text("See when they play and how many spots are open.").font(.title3)
+                    Text("Find a league near you").font(.heading3)
+                    Text("See when they play and how many spots are open.").font(.body1)
                     NavigationLink("See Local Leagues") { FindLeagueView() }.buttonStyle(BigButtonStyle())
                 }
                 .card()
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Already have a league code?").font(.title2.bold())
+                    Text("Already have a league code?").font(.heading3)
                     Button("Enter My Code") { isConnecting = true }.buttonStyle(BigButtonStyle(isPrimary: false))
                 }
                 .card()
@@ -66,7 +66,7 @@ struct ConnectLeagueView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if step != .done {
-                    ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() }.font(.headline) }
+                    ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() }.font(.body2Bold) }
                 }
             }
         }
@@ -75,36 +75,35 @@ struct ConnectLeagueView: View {
     }
 
     @ViewBuilder private var enterCode: some View {
-        Text("Enter your league code").font(.largeTitle.bold())
-        Text("Your league director sent it to you by text or email.").font(.title3)
+        Text("Enter your league code").font(.heading1)
+        Text("Your league director sent it to you by text or email.").font(.body1)
         TextField("League code", text: $code, prompt: Text("League code").foregroundStyle(.softText))
-            .font(.title.bold())
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()
             .submitLabel(.go)
             .focused($isTyping)
             .onSubmit(findLeague)
             .onChange(of: code) { isWrongCode = false }
-            .card()
+            .inputSurface()
         if isWrongCode {
             Label("That code didn't match a league. Check it and try again.", systemImage: "exclamationmark.triangle.fill")
-                .font(.headline)
+                .font(.body2Bold)
         }
         Button("Find My League", action: findLeague)
             .buttonStyle(BigButtonStyle())
             .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
         if Features.demoProfiles {
             Label("Demo code: \(SampleData.leagueCode)", systemImage: "info.circle.fill")
-                .font(.callout.weight(.semibold)).foregroundStyle(.softText)
+                .font(.body2Bold).foregroundStyle(.softText)
         }
     }
 
     @ViewBuilder private var confirm: some View {
-        Text("Is this you?").font(.largeTitle.bold())
+        Text("Is this you?").font(.heading1)
         VStack(alignment: .leading, spacing: 6) {
-            Text(store.me.name).font(.title.bold())
-            Text(store.team(for: store.currentUserID).map { "Team: \($0.name)" } ?? "No team yet").font(.title3)
-            Text(store.league.name).font(.title3)
+            Text(store.me.name).font(.heading2)
+            Text(store.team(for: store.currentUserID).map { "Team: \($0.name)" } ?? "No team yet").font(.body1)
+            Text(store.league.name).font(.body1)
         }
         .card()
         .accessibilityElement(children: .combine)
@@ -113,18 +112,18 @@ struct ConnectLeagueView: View {
     }
 
     @ViewBuilder private var notListed: some View {
-        Text(store.league.name).font(.largeTitle.bold())
+        Text(store.league.name).font(.heading1)
         Text("You're not on this league's list yet. Ask \(store.league.director), the league director, to add your name. Then enter the code again.")
-            .font(.title3)
+            .font(.body1)
         Button("OK") { dismiss() }.buttonStyle(BigButtonStyle())
     }
 
     @ViewBuilder private var done: some View {
-        Label("You're connected", systemImage: "checkmark.circle.fill").font(.largeTitle.bold())
+        Label("You're connected", systemImage: "checkmark.circle.fill").font(.heading1)
         if let match = store.currentWeek.matchup(for: store.currentUserID) {
-            Text("Your next match").font(.title2.bold())
+            Text("Your next match").font(.heading3)
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(match.home.name) vs. \(match.away.name)").font(.title2.bold())
+                Text("\(match.home.name) vs. \(match.away.name)").font(.heading3)
                 EventFacts(event: store.currentWeek)
             }
             .card()
@@ -153,9 +152,9 @@ struct FindLeagueView: View {
     var body: some View {
         Page {
             Label("Sample leagues, not real ones", systemImage: "info.circle.fill")
-                .font(.callout.weight(.semibold)).foregroundStyle(.softText)
+                .font(.body2Bold).foregroundStyle(.softText)
             if finder.isDenied {
-                Text("Turn on location in iPhone Settings to see the closest leagues first.").font(.title3)
+                Text("Turn on location in iPhone Settings to see the closest leagues first.").font(.body1)
             }
             ForEach(leagues) { row($0) }
         }
@@ -169,15 +168,15 @@ struct FindLeagueView: View {
         let distance = finder.location.map { ", " + CourseFinder.distanceLabel(CourseFinder.miles(to: league.course, from: $0)) } ?? ""
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(league.name).font(.title2.bold())
-                Text(league.schedule).font(.title3.weight(.semibold))
-                Text("\(league.course.name)\n\(league.course.city)\(distance)\n\(league.format)").font(.body)
-                Text(league.spotsLabel).font(.headline)
+                Text(league.name).font(.heading3)
+                Text(league.schedule).font(.body1Bold)
+                Text("\(league.course.name)\n\(league.course.city)\(distance)\n\(league.format)").font(.body2)
+                Text(league.spotsLabel).font(.body2Bold)
             }
             .accessibilityElement(children: .combine)
             if hasAsked {
                 Label("You asked to join. \(league.director) will reply by email.", systemImage: "checkmark.circle.fill")
-                    .font(.headline)
+                    .font(.body2Bold)
                 Button("Cancel Request") { store.toggleRequest(league) }
                     .buttonStyle(BigButtonStyle(isPrimary: false))
                     .accessibilityLabel("Cancel Request, \(league.name)")

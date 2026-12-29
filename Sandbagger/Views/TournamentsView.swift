@@ -11,14 +11,14 @@ struct TournamentsView: View {
         NavigationStack {
             Page {
                 if let event = store.myTournament {
-                    Text(event.name).font(.title.bold())
+                    Text(event.name).font(.heading2)
                     EventFacts(event: event)
                     ChoicePicker(
                         options: [(.leaders, "Leaders"), (.players, "Players"), (.rules, "Rules")],
                         selection: $section, columns: 3)
                     switch section {
                     case .leaders:
-                        Text("Rank by").font(.headline)
+                        Text("Rank by").font(.body2Bold)
                         ChoicePicker(options: Scoring.Ranking.allCases.map { ($0, $0.rawValue) }, selection: $ranking)
                         LeaderboardList(rows: store.leaderboard(event, by: ranking), ranking: ranking, event: event)
                     case .players:
@@ -28,8 +28,8 @@ struct TournamentsView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("You're not in any tournaments yet").font(.title2.bold())
-                        Text("Ask the tournament director to add you. It will show up here and on Home.").font(.title3)
+                        Text("You're not in any tournaments yet").font(.heading3)
+                        Text("Ask the tournament director to add you. It will show up here and on Home.").font(.body1)
                     }
                     .card()
                 }

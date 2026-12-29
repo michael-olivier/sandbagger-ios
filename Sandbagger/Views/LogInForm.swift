@@ -55,7 +55,7 @@ struct LogInForm: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: screen.size.height, initial: true) { tallest = fullHeight }
         }
-        .foregroundStyle(Color.brandCream)
+        .foregroundStyle(.white)
         .allowsHitTesting(stage == .open)
     }
 
@@ -102,19 +102,19 @@ struct LogInForm: View {
                         .fieldRow()
                 }
             }
-            .background(.white, in: .rect(cornerRadius: 16))
+            .background(.white, in: .rect(cornerRadius: 8))
 
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .font(.headline)
+                    .font(.body2Bold)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Button(action: submit) {
                 Text(mode == .logIn ? "Log In" : "Sign Up")
-                    .font(.title3.bold())
+                    .font(.body1)
                     .frame(maxWidth: .infinity, minHeight: 60)
-                    .foregroundStyle(isFilled ? Color.brandDark : Color.brandCream)
-                    .background(Color.brandLime.opacity(isFilled ? 1 : 0.25), in: .rect(cornerRadius: 16))
+                    .foregroundStyle(isFilled ? Color.brandDark : .white)
+                    .background(Color.brandLime.opacity(isFilled ? 1 : 0.25), in: .rect(cornerRadius: 30))
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -122,7 +122,7 @@ struct LogInForm: View {
 
             Button(action: changeMode) {
                 Text(mode == .logIn ? "New here? **Sign up**" : "Have an account? **Log in**")
-                    .font(.body)
+                    .font(.body2)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(.rect)
             }
@@ -132,7 +132,7 @@ struct LogInForm: View {
                 Text(mode == .logIn
                     ? "Demo: \(DemoLogin.usernames.formatted(.list(type: .or))). Password: \(DemoLogin.password)"
                     : "Demo: your account stays on this phone. Please don't use a real password.")
-                    .font(.footnote)
+                    .font(.caption)
                     .multilineTextAlignment(.center)
             }
         }
@@ -166,7 +166,7 @@ struct LogInForm: View {
 
 private extension View {
     func fieldRow() -> some View {
-        font(.title3)
+        font(.body1)
             .foregroundStyle(Color.brandDark)
             .tint(Color.brandGreen)
             .textInputAutocapitalization(.never)

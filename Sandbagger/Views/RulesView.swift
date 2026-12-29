@@ -15,9 +15,9 @@ struct RulesList: View {
         "Each hole starts at par. Tap + or \u{2212} to match what you made.",
         "After the last hole, check your card and submit it.",
     ])
-    private static let leagueDots = Topic(title: "What the dots mean", lines: [
-        "Each golfer has one dot for every hole.",
-        "Green: won the hole. X: lost the hole. Gray: tied, or still being played.",
+    private static let leagueDots = Topic(title: "What the circles mean", lines: [
+        "The row under each golfer's name has one circle for every hole.",
+        "Green check: won the hole. Red X: lost the hole. Gray dash: tied. Solid gray: being played.",
         "Handicap strokes are already counted.",
         "The highest score you can enter on a hole is double par.",
     ])
@@ -25,7 +25,7 @@ struct RulesList: View {
         "Green: that golfer won the hole.",
         "Circle: 1 under par. Two circles: 2 or more under.",
         "Square: 1 over par. Two squares: 2 or more over.",
-        "A small dot: that golfer gets a handicap stroke there.",
+        "A small dot under a score: that golfer gets a handicap stroke there.",
         "A star (*): the league director changed that score. The reason is below the card.",
         "HCP ranks the holes from hardest (1) to easiest (18). M and F are men's and women's par.",
     ])
@@ -47,6 +47,8 @@ struct RulesList: View {
         "For 9 holes, it is about half the difference between their handicaps. With 12.1 and 8.3, the 12.1 golfer gets 2 strokes.",
         "The strokes go on the hardest holes. Every course ranks its holes from hardest to easiest, called the stroke index.",
         "On a stroke hole, 1 is taken off that golfer's score. A 5 counts as a 4.",
+        "A small green dot beside a name is one handicap stroke. More than 5 show as one dot and a number.",
+        "While you score, the dot shows only on the holes where that golfer gets a stroke.",
     ])
     private static let netTotals = Topic(title: "How league points work", lines: [
         "You play 9 holes against one golfer from the other team.",
@@ -77,8 +79,8 @@ struct RulesList: View {
     var body: some View {
         ForEach(topics) { topic in
             VStack(alignment: .leading, spacing: 10) {
-                Text(topic.title).font(.title2.bold())
-                ForEach(topic.lines, id: \.self) { Text($0).font(.title3) }
+                Text(topic.title).font(.heading3)
+                ForEach(topic.lines, id: \.self) { Text($0).font(.body1) }
             }
             .card()
         }
@@ -96,7 +98,7 @@ struct RulesSheet: View {
                 .navigationTitle("Rules")
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { dismiss() }.font(.headline)
+                        Button("Done") { dismiss() }.font(.body2Bold)
                     }
                 }
         }

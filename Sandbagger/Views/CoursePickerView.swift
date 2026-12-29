@@ -30,7 +30,7 @@ struct CoursePickerView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 searchBar
-                if query.isEmpty { filterMenu } else { Text("Results").font(.title2.bold()) }
+                if query.isEmpty { filterMenu } else { Text("Results").font(.heading3) }
             }
             .padding([.horizontal, .top], 16)
             .padding(.bottom, 8)
@@ -39,10 +39,10 @@ struct CoursePickerView: View {
             Page {
                 if finder.isDenied { locationOff }
                 if finder.isLocating {
-                    ProgressView("Finding courses near you").font(.body).frame(maxWidth: .infinity)
+                    ProgressView("Finding courses near you").font(.body2).frame(maxWidth: .infinity)
                 }
                 ForEach(courses, id: \.name) { row($0) }
-                if courses.isEmpty { Text(emptyMessage).font(.title3) }
+                if courses.isEmpty { Text(emptyMessage).font(.body1) }
             }
             .scrollDismissesKeyboard(.immediately)
         }
@@ -54,14 +54,14 @@ struct CoursePickerView: View {
 
     private var header: some View {
         HStack {
-            Text("Select Course").font(.title.bold()).accessibilityAddTraits(.isHeader)
+            Text("Select Course").font(.heading2).accessibilityAddTraits(.isHeader)
             Spacer()
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
-                    .font(.title3.bold())
+                    .font(.body1Bold)
                     .frame(width: 52, height: 52)
                     .background(.white, in: .circle)
-                    .overlay { Circle().stroke(Color.brandDark.opacity(0.18)) }
+                    .overlay { Circle().stroke(Color.outline) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close")
@@ -71,15 +71,15 @@ struct CoursePickerView: View {
 
     private var searchBar: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.title3.bold()).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").font(.body1Bold).accessibilityHidden(true)
             TextField("Search for a course...", text: $search,
                       prompt: Text("Search for a course...").foregroundStyle(.softText))
-                .font(.title3)
+                .font(.body1)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
             if !search.isEmpty {
                 Button { search = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title3).frame(width: 44, height: 28)
+                    Image(systemName: "xmark.circle.fill").font(.body1).frame(width: 44, height: 28)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
@@ -95,8 +95,8 @@ struct CoursePickerView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Text(filter.rawValue).font(.title2.bold())
-                Image(systemName: "chevron.down").font(.headline)
+                Text(filter.rawValue).font(.heading3)
+                Image(systemName: "chevron.down").font(.body2Bold)
             }
             .frame(minHeight: 48)
             .contentShape(.rect)
@@ -107,7 +107,7 @@ struct CoursePickerView: View {
 
     private var locationOff: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Turn on location to see the closest courses first.").font(.title3)
+            Text("Turn on location to see the closest courses first.").font(.body1)
             Button("Open Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
@@ -131,9 +131,9 @@ struct CoursePickerView: View {
             Button { onSelect(course) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(course.name).font(.title3.bold())
-                        Text(place).font(.body).foregroundStyle(.softText)
-                        if let distance { Text(distance).font(.body.weight(.semibold)) }
+                        Text(course.name).font(.body1Bold)
+                        Text(place).font(.body2).foregroundStyle(.softText)
+                        if let distance { Text(distance).font(.body2Bold) }
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -145,7 +145,7 @@ struct CoursePickerView: View {
             .accessibilityLabel([course.name, place, distance].compactMap { $0 }.joined(separator: ", "))
             Button { store.toggleFavorite(course) } label: {
                 Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.title2.bold())
+                    .font(.heading3)
                     .foregroundStyle(Color.brandGreen)
                     .frame(width: 60, height: 60)
                     .contentShape(.rect)

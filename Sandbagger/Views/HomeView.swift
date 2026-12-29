@@ -21,7 +21,7 @@ struct HomeView: View {
             Page {
                 WelcomeHeader { isSwitching = true }
                 if let error = store.saveError {
-                    Label(error, systemImage: "exclamationmark.triangle.fill").font(.headline).card()
+                    Label(error, systemImage: "exclamationmark.triangle.fill").font(.body2Bold).card()
                 }
                 ForEach(store.unreadCorrections) { CorrectionNotice(correction: $0) }
                 StatCards()
@@ -59,10 +59,10 @@ struct HomeView: View {
 
     private var upcomingHeading: some View {
         HStack {
-            Text("Upcoming").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text("Upcoming").font(.body1Bold).accessibilityAddTraits(.isHeader)
             Spacer()
             NavigationLink(value: UpcomingView.Link()) {
-                Text("View All").font(.body).foregroundStyle(.softText)
+                Text("View All").font(.body2).foregroundStyle(.softText)
                     .frame(minHeight: 48).padding(.leading, 24).contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -73,8 +73,8 @@ struct HomeView: View {
     /// Directors who also play get to this from the League tab.
     private var directorCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("You direct this league").font(.headline).foregroundStyle(.softText)
-            Text(store.league.name).font(.title2.bold())
+            Text("You direct this league").font(.body2Bold).foregroundStyle(.softText)
+            Text(store.league.name).font(.heading3)
             Button("Manage League", action: onManage).buttonStyle(BigButtonStyle())
         }
         .card()
@@ -82,8 +82,8 @@ struct HomeView: View {
 
     private var casualCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Casual").font(.headline).foregroundStyle(.softText)
-            Text("Playing for fun?").font(.title2.bold())
+            Text("Casual").font(.body2Bold).foregroundStyle(.softText)
+            Text("Playing for fun?").font(.heading3)
             Button("On Your Own") { start = .casualRound(withFriends: false) }
                 .buttonStyle(BigButtonStyle(isPrimary: false))
             Button("With Friends") { start = .casualRound(withFriends: true) }
@@ -114,6 +114,6 @@ struct EventFacts: View {
 
     var body: some View {
         Text("\(event.date.formatted(.dateTime.weekday(.wide).month().day()))\n\(event.course.name), \(event.holeCount) holes")
-            .font(.body)
+            .font(.body2)
     }
 }

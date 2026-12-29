@@ -44,6 +44,7 @@ Carried over from the `golf-league-app` web prototype:
 - Every league and tournament sets its own format. The main example is match play over 9 holes with two-player teams. Net stroke play also works (`LeagueFormat`).
 - Each team has an A player and a B player. A plays A, B plays B.
 - The higher handicap gets strokes: the difference between the two 9-hole handicaps, one per hole, starting at the hardest hole being played by the course's stroke index. A 12.1 against an 8.3 gets 2.
+- Strokes are shown as small lime dots beside a golfer's name, one each. More than 5 show as one dot and a number. While scoring, only that hole's strokes show. On the scorecard every score keeps room for a dot underneath, so they all line up.
 - Each golfer plays men's or women's par and hole handicaps (`Tees`). In the sample league the B players play women's. Handicaps still use one course rating for everyone; real ones differ by tees.
 - Three points per match: one for each golfer who wins more holes than their opponent, one for the team that wins more holes in all. (Confirmed.)
 - A tie gives each side half a point. (Confirmed.)

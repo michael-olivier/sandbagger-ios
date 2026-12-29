@@ -57,7 +57,7 @@ struct SearchView: View {
                 PlayerDetailView(player: player)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { openPlayer = nil }.font(.headline)
+                            Button("Done") { openPlayer = nil }.font(.body2Bold)
                         }
                     }
             }
@@ -91,7 +91,7 @@ struct SearchView: View {
     private func drawer(maxHeight: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Suggestions").font(.headline).foregroundStyle(.softText)
+                Text("Suggestions").font(.body2Bold).foregroundStyle(.softText)
                     .padding(.bottom, 4)
                     .accessibilityAddTraits(.isHeader)
                 if let tournament {
@@ -101,7 +101,7 @@ struct SearchView: View {
                     row(player.name, teamName(player), symbol: "person.fill") { openPlayer = player }
                 }
                 if tournament == nil, players.isEmpty {
-                    Text(store.isNew ? "Join a league to search for its players." : "Nothing matches \u{201C}\(query)\u{201D}.").font(.title3).padding(.vertical, 12)
+                    Text(store.isNew ? "Join a league to search for its players." : "Nothing matches \u{201C}\(query)\u{201D}.").font(.body1).padding(.vertical, 12)
                 }
             }
             .padding(.horizontal, 20)
@@ -125,10 +125,10 @@ struct SearchView: View {
     private func row(_ title: String, _ detail: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: symbol).font(.title3).foregroundStyle(Color.brandGreen).frame(minWidth: 28)
+                Image(systemName: symbol).font(.body1).foregroundStyle(Color.brandGreen).frame(minWidth: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.title3.bold())
-                    Text(detail).font(.body).foregroundStyle(.softText)
+                    Text(title).font(.body1Bold)
+                    Text(detail).font(.body2).foregroundStyle(.softText)
                 }
                 Spacer(minLength: 0)
             }

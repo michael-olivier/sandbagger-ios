@@ -32,6 +32,7 @@ struct SandbaggerApp: App {
                     }
                 }
             }
+            .font(.body2)
             .environment(session)
             .environment(session.store)
         }
@@ -49,6 +50,9 @@ struct RootView: View {
     @State private var leaguePages: [LeaguePage] = []
     /// Where to go back to when scoring stops.
     @State private var scoredFrom = Section.home
+
+    /// Not when the app starts: that early, it makes iOS lose the app's green and tint the tabs blue.
+    init() { BarTitles.useInter }
 
     private var selection: Binding<Section> {
         Binding { section } set: { tapped in

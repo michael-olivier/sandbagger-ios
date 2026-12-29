@@ -8,9 +8,8 @@ struct PlayerList: View {
     var body: some View {
         SampleDataNote()
         TextField("Find a player", text: $search, prompt: Text("Find a player").foregroundStyle(.softText))
-            .font(.title3)
             .autocorrectionDisabled()
-            .card()
+            .inputSurface()
         PlayerRows(players: players.filter { search.isEmpty || $0.name.localizedStandardContains(search) })
     }
 }
@@ -24,20 +23,20 @@ struct PlayerRows: View {
         ForEach(players.sorted { $0.name < $1.name }) { player in
             NavigationLink(value: player) { row(player) }.buttonStyle(.plain)
         }
-        if players.isEmpty { Text("No player with that name.").font(.title3) }
+        if players.isEmpty { Text("No player with that name.").font(.body1) }
     }
 
     @ViewBuilder private func row(_ player: Player) -> some View {
         if let record = store.handicaps[player.id] {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(player.name).font(.title3.bold())
-                    Text("\(record.roundsThisYear) rounds this year").font(.body).foregroundStyle(.softText)
+                    Text(player.name).font(.body1Bold)
+                    Text("\(record.roundsThisYear) rounds this year").font(.body2).foregroundStyle(.softText)
                 }
                 Spacer()
                 VStack {
-                    Text(record.index, format: .number.precision(.fractionLength(1))).font(.title2.bold())
-                    Text("handicap").font(.callout)
+                    Text(record.index, format: .number.precision(.fractionLength(1))).font(.heading3)
+                    Text("handicap").font(.body2)
                 }
             }
             .card()
@@ -54,7 +53,7 @@ struct PlayerDetailView: View {
     var body: some View {
         Page {
             if let record = store.handicaps[player.id] {
-                Text(store.place(of: player.id)).font(.title3)
+                Text(store.place(of: player.id)).font(.body1)
                 VStack(alignment: .leading, spacing: 12) {
                     fact("Handicap", record.index.formatted(.number.precision(.fractionLength(1))))
                     Divider()
@@ -63,23 +62,23 @@ struct PlayerDetailView: View {
                     fact("Rounds this year", "\(record.roundsThisYear)")
                 }
                 .card()
-                Text("Recent rounds").font(.title2.bold())
+                Text("Recent rounds").font(.heading3)
                 ForEach(record.recentRounds) { round in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(round.courseName).font(.title3.bold())
-                            Text(round.date.formatted(.dateTime.month().day())).font(.body)
+                            Text(round.courseName).font(.body1Bold)
+                            Text(round.date.formatted(.dateTime.month().day())).font(.body2)
                         }
                         Spacer()
-                        Text("\(round.score)  (\(Scoring.toPar(round.score, par: round.par)))").font(.title3.bold())
+                        Text("\(round.score)  (\(Scoring.toPar(round.score, par: round.par)))").font(.body1Bold)
                     }
                     .card()
                     .accessibilityElement(children: .combine)
                 }
                 SampleDataNote()
             } else {
-                Text("No handicap yet").font(.title2.bold())
-                Text("Your handicap and recent rounds will show here.").font(.title3)
+                Text("No handicap yet").font(.heading3)
+                Text("Your handicap and recent rounds will show here.").font(.body1)
             }
         }
         .navigationTitle(player.name)
@@ -88,7 +87,7 @@ struct PlayerDetailView: View {
 
     private func fact(_ label: String, _ value: String) -> some View {
         HStack { Text(label); Spacer(); Text(value).bold() }
-            .font(.title3)
+            .font(.body1)
             .accessibilityElement(children: .combine)
     }
 }
@@ -97,7 +96,7 @@ struct PlayerDetailView: View {
 struct SampleDataNote: View {
     var body: some View {
         Label("Sample handicaps, not from GHIN", systemImage: "info.circle.fill")
-            .font(.callout.weight(.semibold))
+            .font(.body2Bold)
             .foregroundStyle(.softText)
     }
 }

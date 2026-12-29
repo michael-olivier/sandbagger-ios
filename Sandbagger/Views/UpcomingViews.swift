@@ -10,13 +10,13 @@ struct NextEventCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CoursePhoto(height: 212)
             VStack(alignment: .leading, spacing: 10) {
-                Text(event.kindLabel).font(.headline)
-                Text(store.title(of: event)).font(.title2.bold())
+                Text(event.kindLabel).font(.body2Bold)
+                Text(store.title(of: event)).font(.heading3)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.timeAndDate)
                     Text(event.courseAndHoles)
                 }
-                .font(.body)
+                .font(.body2)
                 EventAction(event: event, isOnCard: true, onPlay: onPlay)
             }
             .foregroundStyle(.white)
@@ -61,7 +61,7 @@ struct EventAction: View {
     var body: some View {
         switch store.status(of: event) {
         case .done:
-            Label("All scores are in", systemImage: "checkmark.circle.fill").font(.headline)
+            Label("All scores are in", systemImage: "checkmark.circle.fill").font(.body2Bold)
         case .underway(_, let hole):
             button(PlayStatus.resumeLabel(hole))
         case .ready(let open):
@@ -71,7 +71,7 @@ struct EventAction: View {
             } else if open.contains(store.currentUserID) {
                 button("Start Round")
             } else {
-                Label("Your score is in", systemImage: "checkmark.circle.fill").font(.headline)
+                Label("Your score is in", systemImage: "checkmark.circle.fill").font(.body2Bold)
                 button("Enter Other Scores")
             }
         }
@@ -100,8 +100,8 @@ struct EventRow: View {
             layout {
                 date
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(store.title(of: event)).font(.title3.bold())
-                    Text(event.shortFacts).font(.subheadline).foregroundStyle(.softText)
+                    Text(store.title(of: event)).font(.heading3)
+                    Text(event.shortFacts).font(.caption).foregroundStyle(.softText)
                     avatars
                 }
                 .multilineTextAlignment(.leading)
@@ -114,13 +114,14 @@ struct EventRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            "\(event.name), \(store.title(of: event)), \(event.date.formatted(.dateTime.weekday(.wide).month(.wide).day())), \(event.shortFacts)")
+            "\(event.name), \(store.title(of: event)), \(event.date.formatted(.dateTime.weekday(.wide).month(.wide).day())) at \(event.date.formatted(date: .omitted, time: .shortened)), \(event.shortFacts)")
     }
 
     private var date: some View {
         VStack(spacing: 0) {
-            Text(event.date.formatted(.dateTime.month(.abbreviated)).uppercased()).font(.headline)
-            Text(event.date.formatted(.dateTime.day())).font(.largeTitle.bold())
+            Text(event.date.formatted(.dateTime.month(.abbreviated)).uppercased()).font(.body2)
+            Text(event.date.formatted(.dateTime.day())).font(.heading1)
+            Text(event.date.formatted(date: .omitted, time: .shortened)).font(.caption)
         }
         .padding(12)
         .frame(minWidth: 88, maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, maxHeight: .infinity)
@@ -140,7 +141,7 @@ struct EventRow: View {
                 Avatar(player: store.player(id)).overlay { Circle().stroke(.white, lineWidth: 2) }
             }
             if ids.count > 4 {
-                Text("+\(ids.count - 4)").font(.subheadline.bold()).foregroundStyle(.softText).padding(.leading, 14)
+                Text("+\(ids.count - 4)").font(.body2Bold).foregroundStyle(.softText).padding(.leading, 14)
             }
         }
     }
@@ -170,18 +171,18 @@ struct EventDetailView: View {
     var body: some View {
         Page {
             VStack(alignment: .leading, spacing: 8) {
-                Text(event.kindLabel).font(.headline).foregroundStyle(.softText)
-                Text(store.title(of: event)).font(.title.bold())
+                Text(event.kindLabel).font(.body2Bold).foregroundStyle(.softText)
+                Text(store.title(of: event)).font(.heading2)
                 Text(event.timeAndDate)
                 Text(event.courseAndHoles)
                 if event.holeCount == 9 { Text(event.holesLabel) }
                 if let game = event.sideGame { Text(game) }
             }
-            .font(.title3)
+            .font(.body1)
             if event.isOpenForScoring {
                 EventAction(event: event, onPlay: onPlay)
             } else {
-                Label("You can enter scores on the day of the round.", systemImage: "info.circle.fill").font(.headline)
+                Label("You can enter scores on the day of the round.", systemImage: "info.circle.fill").font(.body2Bold)
             }
             if let matchup = event.matchup(for: store.currentUserID) {
                 ForEach([matchup.home, matchup.away]) { group($0.name, $0.playerIDs, matchup: matchup) }
@@ -197,15 +198,20 @@ struct EventDetailView: View {
 
     private func group(_ title: String, _ playerIDs: [String], matchup: Matchup? = nil) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title2.bold())
+            Text(title).font(.heading3)
             ForEach(playerIDs, id: \.self) { id in
                 HStack(spacing: 12) {
                     Avatar(player: store.player(id), size: 44)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.player(id).name).font(.title3)
+                        HStack(spacing: 8) {
+                            Text(store.player(id).name).font(.body1)
+                            if matchup != nil, event.format == .matchPlay {
+                                StrokeDots(count: store.strokesReceived(by: id, in: event).reduce(0, +), name: store.player(id).firstName)
+                            }
+                        }
                         if let seat = matchup?.seat(of: id), let index = store.indexes[id] {
                             Text("\(seat) player, \(index.formatted(.number.precision(.fractionLength(1)))) handicap")
-                                .font(.body).foregroundStyle(.softText)
+                                .font(.body2).foregroundStyle(.softText)
                         }
                     }
                 }
@@ -224,8 +230,8 @@ struct StrokeNotes: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Handicap strokes").font(.title2.bold())
-            ForEach(store.strokeNotes(for: matchup, in: event), id: \.self) { Text($0).font(.title3) }
+            Text("Handicap strokes").font(.heading3)
+            ForEach(store.strokeNotes(for: matchup, in: event), id: \.self) { Text($0).font(.body1) }
         }
         .card()
     }

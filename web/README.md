@@ -9,7 +9,7 @@ It is a copy, not the Swift app running in a browser, so **changes to the app mu
 | `golf.js` | Sample data, scoring and saving (copy of `Models`, `Scoring` and `Data`) |
 | `app.js` | Screens |
 | `styles.css` | Looks, iPhone frame and phone layout |
-| `assets.sh` | Remakes `assets/` from the app's images |
+| `assets.sh` | Remakes `assets/` from the app's images and font |
 
 Run it: `python3 -m http.server 4173 --directory web`, then open http://localhost:4173.
 

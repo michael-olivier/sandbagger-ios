@@ -20,7 +20,7 @@ struct ManageLeagueView: View {
         let golfers = SampleData.players.count + store.substitutes.count
         let absent = store.substitutions[week.id]?.count ?? 0
         Page {
-            Text(store.league.name).font(.title3)
+            Text(store.league.name).font(.body1)
             row(.scores, "Scores This Week", "\(week.playerIDs.count - store.owing(week).count) of \(week.playerIDs.count) are in")
             row(.pickScore, "Correct a Score", "Fix a score that was already submitted")
             row(.substitutes, "Substitutes", absent == 0 ? "None this week" : "\(absent) filling in this week")
@@ -44,12 +44,12 @@ struct LinkRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.title3.bold())
-                Text(detail).font(.body).foregroundStyle(.softText)
+                Text(title).font(.body1Bold)
+                Text(detail).font(.body2).foregroundStyle(.softText)
             }
             .multilineTextAlignment(.leading)
             Spacer()
-            Image(systemName: "chevron.right").font(.headline).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.body2Bold).accessibilityHidden(true)
         }
         .card()
         .contentShape(.rect)
@@ -64,21 +64,21 @@ struct MissingScoresView: View {
     var body: some View {
         let week = store.currentWeek, owing = store.owing(week)
         Page {
-            Text("\(week.name), \(week.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.title3)
-            if owing.isEmpty { Text("Every score is in.").font(.title2.bold()) }
+            Text("\(week.name), \(week.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.body1)
+            if owing.isEmpty { Text("Every score is in.").font(.heading3) }
             ForEach(week.matchups) { matchup in
                 let missing = matchup.playerIDs.filter(owing.contains)
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.title3.bold())
+                    Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.body1Bold)
                     if missing.isEmpty {
-                        Label("All scores are in", systemImage: "checkmark.circle.fill").font(.body)
+                        Label("All scores are in", systemImage: "checkmark.circle.fill").font(.body2)
                     }
                     ForEach(missing, id: \.self) { id in
                         HStack(spacing: 12) {
                             Avatar(player: store.player(id), size: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(store.player(id).name).font(.title3)
-                                Text(progress(id, in: week)).font(.body).foregroundStyle(.softText)
+                                Text(store.player(id).name).font(.body1)
+                                Text(progress(id, in: week)).font(.body2).foregroundStyle(.softText)
                             }
                         }
                         .accessibilityElement(children: .combine)
@@ -108,13 +108,13 @@ struct JoinRequestsView: View {
     var body: some View {
         Page {
             Label("Sample requests. Nobody is emailed.", systemImage: "info.circle.fill")
-                .font(.callout.weight(.semibold)).foregroundStyle(.softText)
+                .font(.body2Bold).foregroundStyle(.softText)
             ForEach(SampleData.joinRequests) { request in
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(request.name).font(.title2.bold())
-                        Text("Handicap \(request.handicap.formatted(.number.precision(.fractionLength(1))))").font(.title3)
-                        Text("\u{201C}\(request.message)\u{201D}").font(.body)
+                        Text(request.name).font(.heading3)
+                        Text("Handicap \(request.handicap.formatted(.number.precision(.fractionLength(1))))").font(.body1)
+                        Text("\u{201C}\(request.message)\u{201D}").font(.body2)
                     }
                     .accessibilityElement(children: .combine)
                     switch store.requestAnswers[request.id] {
@@ -126,14 +126,14 @@ struct JoinRequestsView: View {
                             .buttonStyle(BigButtonStyle(isPrimary: false))
                             .accessibilityLabel("Decline, \(request.name)")
                     case .added:
-                        Label("\(request.firstName) is in the league and can fill in as a substitute", systemImage: "checkmark.circle.fill").font(.headline)
+                        Label("\(request.firstName) is in the league and can fill in as a substitute", systemImage: "checkmark.circle.fill").font(.body2Bold)
                         if let absent = store.golferReplaced(by: request.id) {
-                            Text("Playing for \(store.player(absent).name) this week").font(.body)
+                            Text("Playing for \(store.player(absent).name) this week").font(.body2)
                         } else {
                             undo(request)
                         }
                     case .declined:
-                        Text("You declined this request").font(.headline)
+                        Text("You declined this request").font(.body2Bold)
                         undo(request)
                     }
                 }
@@ -158,13 +158,13 @@ struct GolferListView: View {
     var body: some View {
         Page {
             VStack(alignment: .leading, spacing: 4) {
-                Text("League code: \(SampleData.leagueCode)").font(.title3.bold())
-                Text("Golfers on this list enter it to connect in the app.").font(.body)
+                Text("League code: \(SampleData.leagueCode)").font(.body1Bold)
+                Text("Golfers on this list enter it to connect in the app.").font(.body2)
             }
             .card()
             .accessibilityElement(children: .combine)
             ForEach(store.teams) { team in
-                Text(team.name).font(.title2.bold())
+                Text(team.name).font(.heading3)
                 ForEach(Array(team.playerIDs.enumerated()), id: \.element) { seat, id in
                     let player = store.player(id)
                     NavigationLink(value: LeaguePage.player(player)) {
@@ -173,14 +173,14 @@ struct GolferListView: View {
                     .buttonStyle(.plain)
                 }
             }
-            Text("Substitutes").font(.title2.bold())
-            Text("They have no team, and fill in when someone can't play.").font(.body)
+            Text("Substitutes").font(.heading3)
+            Text("They have no team, and fill in when someone can't play.").font(.body2)
             ForEach(store.substitutes) { golfer in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(golfer.name).font(.title3.bold())
-                    Text(handicapLabel(golfer.id, in: store)).font(.body).foregroundStyle(.softText)
+                    Text(golfer.name).font(.body1Bold)
+                    Text(handicapLabel(golfer.id, in: store)).font(.body2).foregroundStyle(.softText)
                     if let absent = store.golferReplaced(by: golfer.id) {
-                        Text("Playing for \(store.player(absent).name) this week").font(.body)
+                        Text("Playing for \(store.player(absent).name) this week").font(.body2)
                     }
                 }
                 .card()
@@ -211,16 +211,16 @@ struct SubstitutesView: View {
         // The regular teams, whoever is filling in.
         let matches = SampleData.leagueWeeks.first { $0.id == week.id }?.matchups ?? []
         Page {
-            Text("\(week.name), \(week.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.title3)
-            Text("Tap a golfer who can't play this week.").font(.title2.bold())
+            Text("\(week.name), \(week.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.body1)
+            Text("Tap a golfer who can't play this week.").font(.heading3)
             ForEach(matches) { matchup in
                 let changeable = matchup.playerIDs.filter { store.canChangeSubstitute(for: $0) || store.substitute(for: $0) != nil }
                 if !changeable.isEmpty {
-                    Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.title3.bold())
+                    Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.body1Bold)
                     ForEach(changeable, id: \.self) { row($0) }
                 }
             }
-            Text("Golfers who already have scores this week aren't listed.").font(.callout).foregroundStyle(.softText)
+            Text("Golfers who already have scores this week aren't listed.").font(.body2).foregroundStyle(.softText)
         }
         .navigationTitle("Substitutes")
         .navigationBarTitleDisplayMode(.large)
@@ -231,8 +231,8 @@ struct SubstitutesView: View {
         if let substitute = store.substitute(for: id) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(substitute.name).font(.title3.bold())
-                    Text("Playing for \(golfer.name)").font(.body).foregroundStyle(.softText)
+                    Text(substitute.name).font(.body1Bold)
+                    Text("Playing for \(golfer.name)").font(.body2).foregroundStyle(.softText)
                 }
                 .accessibilityElement(children: .combine)
                 if store.canChangeSubstitute(for: id) {
@@ -259,9 +259,9 @@ struct PickSubstituteView: View {
     var body: some View {
         let free = store.substitutes.filter { store.golferReplaced(by: $0.id) == nil }
         Page {
-            Text("Who is playing for \(golfer.name)?").font(.largeTitle.bold())
-            Text("They use their own handicap. The points go to \(store.team(for: golfer.id)?.name ?? "the team").").font(.title3)
-            if free.isEmpty { Text("Every substitute is already playing this week.").font(.title3.bold()) }
+            Text("Who is playing for \(golfer.name)?").font(.heading1)
+            Text("They use their own handicap. The points go to \(store.team(for: golfer.id)?.name ?? "the team").").font(.body1)
+            if free.isEmpty { Text("Every substitute is already playing this week.").font(.body1Bold) }
             ForEach(free) { substitute in
                 Button {
                     store.setSubstitute(substitute, for: golfer.id)
@@ -271,7 +271,7 @@ struct PickSubstituteView: View {
                 }
                 .buttonStyle(.plain)
             }
-            Text("Join requests you accept show up here too.").font(.callout).foregroundStyle(.softText)
+            Text("Join requests you accept show up here too.").font(.body2).foregroundStyle(.softText)
         }
         .navigationBarTitleDisplayMode(.inline)
     }

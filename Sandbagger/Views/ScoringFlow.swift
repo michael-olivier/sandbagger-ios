@@ -117,7 +117,7 @@ private struct WhoIsPlayingView: View {
 
     var body: some View {
         Page {
-            Text("Who are you keeping score for?").font(.largeTitle.bold())
+            Text("Who are you keeping score for?").font(.heading1)
             if case .ready(let open) = store.status(of: event) {
                 let names = open.map { store.player($0).firstName }.formatted(.list(type: .and))
                 let includesMe = open.contains(store.currentUserID)
@@ -125,7 +125,7 @@ private struct WhoIsPlayingView: View {
                     onPick(ScoringSession(event: event, playerIDs: open))
                 }
                 .buttonStyle(BigButtonStyle())
-                Text(names).font(.title3)
+                Text(names).font(.body1)
                 if includesMe {
                     Button("Only Me") {
                         onPick(ScoringSession(event: event, playerIDs: [store.currentUserID]))

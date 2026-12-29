@@ -29,7 +29,7 @@ const SHAPES = {
   rules: '<path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/>',
   scorecard: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><path d="M14 4h7"/><path d="M14 9h7"/><path d="M14 15h7"/><path d="M14 20h7"/>',
   back: '<path d="m15 18-6-6 6-6"/>', forward: '<path d="m9 18 6-6-6-6"/>', expand: '<path d="m6 9 6 6 6-6"/>',
-  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', minus: '<path d="M5 12h14"/>', check: '<path d="M20 6 9 17l-5-5"/>', plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.320a2 2 0 0 0 .830-.497z"/>',
 };
 const icon = (name, size = 24, weight = 2) =>
@@ -64,7 +64,7 @@ const choices = (action, selected, options, columns = options.length) =>
   `<div class="choices" role="group" style="--columns:${columns}">${options.map(([value, title]) =>
     `<button ${act(action, value)} aria-pressed="${value === selected}">${title}</button>`).join('')}</div>`;
 
-const LOOKS = [['#2D5238', '#fff'], ['#A7C957', '#1E3321'], ['#F2E8CF', '#1E3321'], ['#1E3321', '#fff']];
+const LOOKS = [['#215D38', '#fff'], ['#9ECA40', '#112E1C'], ['#E1EFC4', '#112E1C'], ['#112E1C', '#fff']];
 function avatar(id, size = 36) {
   if (/^p(\d|1[0-7])$/.test(id)) return `<img class="avatar" src="assets/avatars/${id}.jpg" alt="" style="width:${size}px;height:${size}px">`;
   const [fill, text] = LOOKS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % LOOKS.length];
@@ -109,7 +109,7 @@ const views = {
     if (!e) return titled('Event', '<p>This event is finished.</p>', { back: true, large: false });
     const group = (title, ids) => card(`<h2>${esc(title)}</h2>${ids.map(p => {
       const seat = m && (pairings(m)[0].home === p || pairings(m)[0].away === p ? 'A' : 'B');
-      return `<div class="person">${avatar(p, 44)}<div><b class="t3 regular">${esc(store.player(p).name)}</b>${seat ? `<p class="soft">${seat} player, ${store.index(p).toFixed(1)} handicap</p>` : ''}</div></div>`;
+      return `<div class="person">${avatar(p, 44)}<div><div class="named"><b class="t3 regular">${esc(store.player(p).name)}</b>${m ? strokeDots(p, store.strokesReceived(e, p).reduce((a, b) => a + b, 0)) : ''}</div>${seat ? `<p class="soft">${seat} player, ${store.index(p).toFixed(1)} handicap</p>` : ''}</div></div>`;
     }).join('')}`);
     return titled(e.name, `<div class="facts"><p class="headline soft">${esc(kindLabel(e))}</p><h2 class="t1">${esc(store.title(e))}</h2>
         <p>${clock(e.date)} • ${longDay(e.date)}</p><p>${e.course.name}, ${e.holeCount} holes</p>${e.holeCount === 9 ? `<p>${holesLabel(e)}</p>` : ''}${e.sideGame ? `<p>${esc(e.sideGame)}</p>` : ''}</div>
@@ -251,9 +251,9 @@ function eventAction(e, isOnCard = false) {
 
 function eventRow(e) {
   const m = store.matchup(e), ids = m ? inMatch(m) : [store.userID, ...e.playerIDs.filter(id => id !== store.userID)];
-  return `<button class="event" ${act('push', `event/${e.id}`)} aria-label="${esc(`${e.name}, ${store.title(e)}, ${spokenDay(e.date)}, ${shortFacts(e)}`)}">
-    <span class="date"><b>${fmt({ month: 'short' })(e.date).toUpperCase()}</b><strong>${e.date.getDate()}</strong></span>
-    <span class="what"><b class="t3">${esc(store.title(e))}</b><span class="sub soft">${esc(shortFacts(e))}</span>
+  return `<button class="event" ${act('push', `event/${e.id}`)} aria-label="${esc(`${e.name}, ${store.title(e)}, ${spokenDay(e.date)} at ${clock(e.date)}, ${shortFacts(e)}`)}">
+    <span class="date"><b>${fmt({ month: 'short' })(e.date).toUpperCase()}</b><strong>${e.date.getDate()}</strong><small>${clock(e.date)}</small></span>
+    <span class="what"><b class="t2">${esc(store.title(e))}</b><span class="sub soft">${esc(shortFacts(e))}</span>
     <span class="faces">${ids.slice(0, 4).map(id => avatar(id)).join('')}${ids.length > 4 ? `<b class="sub soft">+${ids.length - 4}</b>` : ''}</span></span></button>`;
 }
 
@@ -381,10 +381,10 @@ function playerDetail(id) {
 const TOPICS = {
   matchPlay: ['How match play works', 'Each team has an A player and a B player. The A players play each other, and so do the B players.', "The lower score on a hole wins that hole. The score on every other hole doesn't matter.", 'Whoever wins more holes wins the match and 1 point.', 'The team that wins more holes in all, adding both golfers together, gets 1 more point.', 'If either one is tied, each side gets half a point.', "If a golfer can't play, the league director can name a substitute, who uses their own handicap. The points still go to the team."],
   corrections: ['If a submitted score is wrong', "Tell your league director. Only a director can change a score after it's submitted.", 'Both teams are told who changed it, what changed and why.', 'Everyone in the league sees that the match was adjusted, with the score before and after.'],
-  strokes: ['How handicap strokes work', 'The golfer with the higher handicap gets strokes from their opponent.', 'For 9 holes, it is about half the difference between their handicaps. With 12.1 and 8.3, the 12.1 golfer gets 2 strokes.', 'The strokes go on the hardest holes. Every course ranks its holes from hardest to easiest, called the stroke index.', "On a stroke hole, 1 is taken off that golfer's score. A 5 counts as a 4."],
+  strokes: ['How handicap strokes work', 'The golfer with the higher handicap gets strokes from their opponent.', 'For 9 holes, it is about half the difference between their handicaps. With 12.1 and 8.3, the 12.1 golfer gets 2 strokes.', 'The strokes go on the hardest holes. Every course ranks its holes from hardest to easiest, called the stroke index.', "On a stroke hole, 1 is taken off that golfer's score. A 5 counts as a 4.", 'A small green dot beside a name is one handicap stroke. More than 5 show as one dot and a number.', 'While you score, the dot shows only on the holes where that golfer gets a stroke.'],
   keeping: ['Keeping score', 'Count every swing at the ball, plus any penalty strokes.', 'Each hole starts at par. Tap + or − to match what you made.', 'After the last hole, check your card and submit it.'],
-  dots: ['What the dots mean', 'Each golfer has one dot for every hole.', 'Green: won the hole. X: lost the hole. Gray: tied, or still being played.', 'Handicap strokes are already counted.', 'The highest score you can enter on a hole is double par.'],
-  scorecard: ['Reading the scorecard', 'Green: that golfer won the hole.', 'Circle: 1 under par. Two circles: 2 or more under.', 'Square: 1 over par. Two squares: 2 or more over.', 'A small dot: that golfer gets a handicap stroke there.', 'A star (*): the league director changed that score. The reason is below the card.', "HCP ranks the holes from hardest (1) to easiest (18). M and F are men's and women's par."],
+  dots: ['What the circles mean', "The row under each golfer's name has one circle for every hole.", 'Green check: won the hole. Red X: lost the hole. Gray dash: tied. Solid gray: being played.', 'Handicap strokes are already counted.', 'The highest score you can enter on a hole is double par.'],
+  scorecard: ['Reading the scorecard', 'Green: that golfer won the hole.', 'Circle: 1 under par. Two circles: 2 or more under.', 'Square: 1 over par. Two squares: 2 or more over.', 'A small dot under a score: that golfer gets a handicap stroke there.', 'A star (*): the league director changed that score. The reason is below the card.', "HCP ranks the holes from hardest (1) to easiest (18). M and F are men's and women's par."],
   tournament: ['How the tournament works', 'Everyone plays 18 holes on their own score.', 'Net uses your handicap. Gross does not. The lowest score leads each list.'],
   handicap: ['What is a handicap?', 'It is a number that lets golfers of different skill play a fair match.', 'A higher handicap gets more strokes taken off its score.', "Tap Search to see anyone's handicap and how often they play."],
 };
@@ -440,12 +440,14 @@ function openScoring(event, ids) {
 const stepButton = (id, by, off) => `<button class="step" ${act('stroke', `${id}/${by}`)}${off ? ' disabled' : ''} aria-label="One ${by > 0 ? 'more' : 'less'} stroke for ${esc(store.player(id).name)}"><i>${icon(by > 0 ? 'plus' : 'minus', 22, 2)}</i></button>`;
 const strokeCount = (s, id) => `<output aria-label="${esc(store.player(id).name)}, ${s.strokes[id]} strokes">${s.strokes[id]}</output>`;
 
+/** One lime dot beside a name for each handicap stroke. More than five show as one dot and a number. */
+const strokeDots = (id, n) => (n ? `<span class="given" role="img" aria-label="${esc(first(id))} gets ${n === 1 ? 'a stroke' : `${n} strokes`}">${'<i></i>'.repeat(n > 5 ? 1 : n)}${n > 5 ? n : ''}</span>` : '');
+
 /** A golfer, how their match is going, and one button on each side of the score. */
 function golferRow(s, id) {
   const outcomes = store.outcomes(s.event, id), count = what => outcomes.filter(o => o === what).length, given = store.strokesReceived(s.event, id)[s.hole];
   const spoken = count('won') + count('lost') + count('tied') ? `Holes won ${count('won')}, lost ${count('lost')}, tied ${count('tied')}` : `${count('played')} holes played`;
-  return `<div class="golfer">${avatar(id, 40)}<div class="who"><b>${esc(first(id))}</b><span class="dots" role="img" aria-label="${spoken}">${outcomes.map((o, i) => `<i class="${o === 'notPlayed' && i === s.hole ? 'played' : o}">${o === 'lost' ? icon('close', 9, 5) : ''}</i>`).join('')}</span>
-    ${given ? `<span class="gets">Gets ${given === 1 ? 'a stroke' : `${given} strokes`}</span>` : ''}</div>
+  return `<div class="golfer">${avatar(id, 40)}<div class="who"><div class="named"><b>${esc(first(id))}</b>${strokeDots(id, given)}</div><span class="dots" role="img" aria-label="${spoken}">${outcomes.map((o, i) => `<i class="${o === 'notPlayed' && i === s.hole ? 'played' : o}">${o === 'won' ? icon('check', 6, 5) : o === 'lost' ? icon('close', 6, 5) : o === 'tied' ? icon('minus', 6, 5) : ''}</i>`).join('')}</span></div>
     ${stepButton(id, -1, s.strokes[id] <= 1)}${strokeCount(s, id)}${stepButton(id, 1, s.strokes[id] >= parOf(s, id, s.hole) * 2)}</div>`;
 }
 
@@ -499,22 +501,22 @@ function scorecard(s) {
     const pars = holes.map(h => (tees === 'womens' ? h.womensPar : h.par));
     return line(tees === 'womens' ? 'HCP (F)' : 'HCP', holes.map(h => h.strokeIndex), '') + line(tees === 'womens' ? 'Par (F)' : 'Par (M)', pars, total(pars));
   };
-  const scores = (id, side) => {
+  const scores = id => {
     const mine = store.card(e, id).strokes, pars = parsFor(e, store.player(id)), outcomes = store.outcomes(e, id), given = store.strokesReceived(e, id), saved = mine.filter(x => x != null), changed = store.correctionsIn(e, [id]).map(c => c.hole);
     const cells = mine.map((x, i) => {
       const over = (x ?? pars[i]) - pars[i];
       return `<i class="mark${outcomes[i] === 'won' ? ' won' : ''}${over < 0 ? ' under' : over > 0 ? ' over' : ''}${Math.abs(over) > 1 ? ' double' : ''}">${x ?? ''}${changed.includes(i) ? '<sup>*</sup>' : ''}${given[i] ? `<em>${'<u></u>'.repeat(given[i])}</em>` : ''}</i>`;
     });
     const spoken = saved.length ? `${mine.flatMap((x, i) => (x == null ? [] : [`hole ${holes[i].number}, ${x}${given[i] ? ` with ${strokes(given[i])}` : ''}${outcomes[i] === 'won' ? ', won' : ''}${changed.includes(i) ? ', changed by the director' : ''}`])).join('; ')}. Total ${total(saved)}` : 'no scores yet';
-    return `<div role="img" aria-label="${esc(first(id))}: ${spoken}">${line(esc(first(id)), cells, saved.length ? `${total(saved)}${changed.length ? '*' : ''}` : '', `scores ${side}`)}</div>`;
+    return `<div role="img" aria-label="${esc(first(id))}: ${spoken}">${line(esc(first(id)), cells, saved.length ? `${total(saved)}${changed.length ? '*' : ''}` : '', 'scores')}</div>`;
   };
   const teesOf = p => [...new Set([store.player(p.home).tees, store.player(p.away).tees])];
   return `<h2 class="card-title">${m.home.name} vs. ${m.away.name}</h2>
-    <div class="versus"><b>${m.home.name}</b><span></span><b>${m.away.name}</b>${pairings(m).map(({ home, away }) => {
+    <div class="versus"><b>${m.home.name}</b><b>${m.away.name}</b>${pairings(m).map(({ home, away }) => {
     const h = total(store.strokesReceived(e, home)), a = total(store.strokesReceived(e, away));
-    return `<span>${named(home)}</span><span class="${h ? 'to-home' : a ? 'to-away' : ''}">${icon('left', 14, 1.5)}${h + a ? strokes(h + a) : 'Even'}${icon('right', 14, 1.5)}</span><span>${named(away)}</span>`;
+    return `<span class="named">${named(home)}${strokeDots(home, h)}</span><span class="named">${strokeDots(away, a)}${named(away)}</span>`;
   }).join('')}</div>
-    <div class="table">${line('HOLE', holes.map(h => h.number), 'Total', 'head')}${pairings(m).map((p, i, pairs) => `<div class="match">${teesOf(p).filter(t => !(i && teesOf(pairs[i - 1]).includes(t))).map(parLines).join('')}${scores(p.home, 'above')}${scores(p.away, 'below')}</div>`).join('')}</div>${all.length ? `<div class="changes"><h3>* Changed by the league director</h3>${all.map(correctionDetails).join('')}</div>` : ''}`;
+    <div class="table">${line('HOLE', holes.map(h => h.number), 'Total', 'head')}${pairings(m).map((p, i, pairs) => `<div class="match">${teesOf(p).filter(t => !(i && teesOf(pairs[i - 1]).includes(t))).map(parLines).join('')}${scores(p.home)}${scores(p.away)}</div>`).join('')}</div>${all.length ? `<div class="changes"><h3>* Changed by the league director</h3>${all.map(correctionDetails).join('')}</div>` : ''}`;
 }
 
 /** Each sheet: its title, the button that closes it, and what it shows. */
@@ -932,7 +934,7 @@ async function submitLogIn() {
     await wait(1.5);
   }
   splash.classList.add('fade-out'); document.documentElement.classList.remove('dark');
-  $('[name=theme-color]').content = '#F9F4F8';
+  $('[name=theme-color]').content = '#F9F9F9';
   await wait(0.5);
   splash.remove(); splash = null; ballDrop = []; app.inert = false;
 }

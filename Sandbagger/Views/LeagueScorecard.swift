@@ -17,7 +17,7 @@ struct LeagueScorecard: View {
                 if let matchup = event.matchup(for: playerID) {
                     VStack(spacing: 24) {
                         Text("\(matchup.home.name) vs. \(matchup.away.name)")
-                            .font(.title3.bold()).multilineTextAlignment(.center)
+                            .font(.body1Bold).multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
                         if typeSize.isAccessibilitySize {
                             // Side by side, the largest text would break the names apart.
@@ -33,7 +33,7 @@ struct LeagueScorecard: View {
                         let changes = store.corrections(in: event, for: matchup.playerIDs)
                         if !changes.isEmpty {
                             VStack(alignment: .leading, spacing: 16) {
-                                Text("* Changed by the league director").font(.headline)
+                                Text("* Changed by the league director").font(.body2Bold)
                                 ForEach(changes) { CorrectionDetails(correction: $0) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -73,11 +73,13 @@ struct LeagueScorecard: View {
             ForEach(matchup.pairings, id: \.home) { pair in
                 let home = store.strokesReceived(by: pair.home, in: event).reduce(0, +)
                 let away = store.strokesReceived(by: pair.away, in: event).reduce(0, +)
-                HStack(spacing: 4) {
-                    Text(nameAndHandicap(pair.home)).frame(maxWidth: .infinity, alignment: .leading)
-                    if event.format == .matchPlay { strokes(home: home, away: away) }
+                let showsStrokes = event.format == .matchPlay
+                HStack(spacing: 6) {
+                    Text(nameAndHandicap(pair.home))
+                    if showsStrokes { StrokeDots(count: home, name: store.player(pair.home).firstName, isSmall: true) }
+                    Spacer(minLength: 12)
+                    if showsStrokes { StrokeDots(count: away, name: store.player(pair.away).firstName, isSmall: true) }
                     Text(nameAndHandicap(pair.away)).multilineTextAlignment(.trailing)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
@@ -85,20 +87,7 @@ struct LeagueScorecard: View {
                         + (home + away == 0 ? "No strokes" : "\(store.player(home > 0 ? pair.home : pair.away).firstName) gets \(count(home + away))"))
             }
         }
-        .font(.caption)
-    }
-
-    /// The arrow points at whoever gets the strokes.
-    private func strokes(home: Int, away: Int) -> some View {
-        HStack(spacing: 6) {
-            arrow("previous").opacity(home > 0 ? 1 : 0)
-            Text(home + away == 0 ? "Even" : count(home + away)).fixedSize()
-            arrow("next").opacity(away > 0 ? 1 : 0)
-        }
-    }
-
-    private func arrow(_ name: String) -> some View {
-        Image("ScoreIcons/\(name)").resizable().frame(width: 14 * unit, height: 14 * unit)
+        .font(.smallPrint)
     }
 
     private func count(_ strokes: Int) -> String { strokes == 1 ? "1 Stroke" : "\(strokes) Strokes" }
@@ -117,8 +106,8 @@ struct LeagueScorecard: View {
             ForEach(Array(matchup.pairings.enumerated()), id: \.offset) { index, pair in
                 let before = index == 0 ? [] : tees(matchup.pairings[index - 1])
                 ForEach(tees(pair).filter { !before.contains($0) }, id: \.self) { parLines($0) }
-                scores(pair.home, isDotAbove: true)
-                scores(pair.away, isDotAbove: false).padding(.bottom, 14 * unit)
+                scores(pair.home)
+                scores(pair.away).padding(.bottom, 8 * unit)
             }
         }
         .monospacedDigit()
@@ -143,11 +132,11 @@ struct LeagueScorecard: View {
             Text(total).fontWeight(.bold)
         }
         .frame(height: 32 * unit)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color(white: 0.8)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.neutral300).frame(height: 1) }
         .accessibilityElement(children: .combine)
     }
 
-    private func scores(_ id: String, isDotAbove: Bool) -> some View {
+    private func scores(_ id: String) -> some View {
         let card = store.card(event: event, playerID: id)
         let pars = event.holes(for: store.player(id)).map(\.par)
         let outcomes = store.outcomes(for: id, in: event)
@@ -158,25 +147,23 @@ struct LeagueScorecard: View {
         return row(title: Text(store.player(id).firstName)) {
             ForEach(card.strokes.indices, id: \.self) { hole in
                 ScoreMark(strokes: card.strokes[hole], par: pars[hole], isWon: outcomes[hole] == .won, unit: unit)
-                    .overlay(alignment: .topTrailing) { if changed.contains(hole) { Text("*").font(.system(size: 18 * unit, weight: .heavy)).offset(x: 7 * unit, y: -6 * unit) } }
-                    .overlay(alignment: isDotAbove ? .top : .bottom) {
-                        dots(received[hole]).offset(y: (isDotAbove ? -8 : 8) * unit)
-                    }
+                    .overlay(alignment: .topTrailing) { if changed.contains(hole) { Text("*").font(.interFixed(18 * unit, .heavy)).offset(x: 7 * unit, y: -6 * unit) } }
+                    .overlay(alignment: .bottom) { dots(received[hole]).offset(y: 8 * unit) }
                     .frame(maxWidth: .infinity)
             }
         } total: {
             Text(saved.isEmpty ? "" : "\(saved.reduce(0, +))\(changed.isEmpty ? "" : "*")")
         }
         .fontWeight(.bold)
-        .padding(isDotAbove ? .top : .bottom, 14 * unit) // room for the dots
-        .padding(isDotAbove ? .bottom : .top, 2.5 * unit)
+        .padding(.top, 8 * unit)
+        .padding(.bottom, 14 * unit) // room for a dot under every score, so they all line up
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary(id, card: card, outcomes: outcomes, received: received, changed: changed))
     }
 
     private func dots(_ count: Int) -> some View {
         HStack(spacing: 2 * unit) {
-            ForEach(0..<count, id: \.self) { _ in Circle().fill(Color(white: 0.5)).frame(width: 4 * unit, height: 4 * unit) }
+            ForEach(0..<count, id: \.self) { _ in Circle().fill(Color.brandLime).frame(width: 4 * unit, height: 4 * unit) }
         }
         .frame(height: 4 * unit)
     }
@@ -189,7 +176,7 @@ struct LeagueScorecard: View {
             cells()
             total().lineLimit(1).minimumScaleFactor(0.7).frame(width: 32 * unit)
         }
-        .font(.system(size: 12 * unit))
+        .font(.interFixed(12 * unit, .regular))
     }
 
     private func summary(
@@ -223,5 +210,5 @@ private struct ScoreMark: View {
             .overlay { if abs(over) > 1 { shape.stroke(Self.outline, lineWidth: 1).padding(2.5 * unit) } }
     }
 
-    private static let outline = Color(white: 0.45)
+    private static let outline = Color.quietText
 }

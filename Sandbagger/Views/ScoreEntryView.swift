@@ -65,10 +65,10 @@ struct ScoreEntryView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button("Close") { stop() }.font(.headline)
+                            Button("Close") { stop() }.font(.body2Bold)
                         }
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Rules") { isShowingRules = true }.font(.headline)
+                            Button("Rules") { isShowingRules = true }.font(.body2Bold)
                         }
                     }
                 }
@@ -143,7 +143,7 @@ struct ScoreEntryView: View {
                 onPrevious: goBack, onNext: saveHole)
             .padding(.top, 16)
             .padding(.bottom, 17)
-            if let error = store.saveError { Text(error).font(.headline).foregroundStyle(.red) }
+            if let error = store.saveError { Text(error).font(.body2Bold).foregroundStyle(.red) }
             ForEach(groups, id: \.self) { group in
                 if group != groups.first { Divider().padding(.horizontal, 24) }
                 VStack(spacing: 8) {
@@ -157,7 +157,7 @@ struct ScoreEntryView: View {
             }
             Button { isShowingScorecard = true } label: {
                 Label { Text("View Scorecard") } icon: { Image("ScoreIcons/scorecard").resizable().frame(width: 20, height: 20) }
-                    .font(.callout)
+                    .font(.body2)
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .contentShape(.rect)
             }
@@ -176,8 +176,8 @@ struct ScoreEntryView: View {
     private var entry: some View {
         Page {
             VStack(spacing: 2) {
-                Text("Hole \(event.holes[hole].number)").font(.largeTitle.bold())
-                Text(parLabel(hole)).font(.title2.weight(.semibold)).foregroundStyle(.softText)
+                Text("Hole \(event.holes[hole].number)").font(.heading1)
+                Text(parLabel(hole)).font(.heading3).foregroundStyle(.softText)
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
@@ -186,12 +186,12 @@ struct ScoreEntryView: View {
                 StrokeRow(name: store.player(id).name, par: par(id), strokes: binding(for: id))
             }
             Text("Scores start at par. Tap + or \u{2212} to change them.")
-                .font(.callout).foregroundStyle(.softText)
+                .font(.body2).foregroundStyle(.softText)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
             if event.kind == .casual {
                 Button("Delete this round", role: .destructive) { isDeleting = true }
-                    .font(.headline)
+                    .font(.body2Bold)
                     .frame(maxWidth: .infinity, minHeight: 48)
             }
         }
@@ -206,7 +206,7 @@ struct ScoreEntryView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
-                if let error = store.saveError { Text(error).font(.headline).foregroundStyle(.red) }
+                if let error = store.saveError { Text(error).font(.body2Bold).foregroundStyle(.red) }
                 if typeSize >= .xxLarge {
                     nextButton
                     previousButton
@@ -257,7 +257,7 @@ struct ScoreEntryView: View {
 
     private var review: some View {
         Page {
-            Text("Check your scores").font(.largeTitle.bold())
+            Text("Check your scores").font(.heading1)
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(cards, id: \.playerID) { card in
                     HStack {
@@ -267,13 +267,13 @@ struct ScoreEntryView: View {
                             Text("\(gross)  (\(Scoring.toPar(gross, par: event.par(for: store.player(card.playerID)))))").bold().monospacedDigit()
                         }
                     }
-                    .font(.title3)
+                    .font(.body1)
                     .accessibilityElement(children: .combine)
                 }
             }
             .card()
 
-            Text("Tap a hole to fix it").font(.headline)
+            Text("Tap a hole to fix it").font(.body2Bold)
             ForEach(event.holes.indices, id: \.self) { index in
                 Button { show(index) } label: { reviewRow(index) }.buttonStyle(.plain)
             }
@@ -302,7 +302,7 @@ struct ScoreEntryView: View {
 
     private var finished: some View {
         Page {
-            Text("Round finished").font(.largeTitle.bold())
+            Text("Round finished").font(.heading1)
             if let game = event.game { GameNote(game: game) }
             LeaderboardList(rows: store.leaderboard(event, by: .gross), ranking: .gross, event: event)
         }
@@ -322,11 +322,11 @@ struct ScoreEntryView: View {
                 Spacer()
                 Image(systemName: "pencil").accessibilityHidden(true)
             }
-            .font(.title3)
+            .font(.body1)
             Text(cards.map { card in
                 "\(store.player(card.playerID).firstName) \(card.strokes[index].map(String.init) ?? "–")"
             }.joined(separator: "   "))
-            .font(.body.weight(.semibold))
+            .font(.body2Bold)
         }
         .card()
         .contentShape(.rect)
@@ -347,14 +347,14 @@ struct StrokeRow: View {
             : AnyLayout(HStackLayout(spacing: 8))
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.title3.bold())
-                Text(Scoring.holeName(strokes: strokes, par: par)).font(.body).foregroundStyle(.softText)
+                Text(name).font(.body1Bold)
+                Text(Scoring.holeName(strokes: strokes, par: par)).font(.body2).foregroundStyle(.softText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 step("minus", by: -1, label: "One less stroke for \(name)")
                 Text("\(strokes)")
-                    .font(.system(size: 40, weight: .heavy))
+                    .font(.interFixed(40, .bold))
                     .monospacedDigit()
                     .frame(minWidth: 52)
                     .accessibilityLabel("\(name), \(strokes) strokes")
@@ -388,12 +388,12 @@ private struct StopScoringView: View {
 
     var body: some View {
         Page {
-            Text("Stop scoring?").font(.largeTitle.bold()).padding(.top, 16)
-            Text("Finish later keeps every score. You can pick up at the same hole.").font(.title3)
+            Text("Stop scoring?").font(.heading1).padding(.top, 16)
+            Text("Finish later keeps every score. You can pick up at the same hole.").font(.body1)
             Button("Keep Scoring") { dismiss() }.buttonStyle(BigButtonStyle())
             Button("Finish Later", action: onFinishLater).buttonStyle(BigButtonStyle(isPrimary: false))
             Button("Delete These Scores", role: .destructive) { isConfirming = true }
-                .font(.title3.bold())
+                .font(.body1)
                 .foregroundStyle(Color.deleteRed)
                 .frame(maxWidth: .infinity, minHeight: 60)
                 .contentShape(.rect)
