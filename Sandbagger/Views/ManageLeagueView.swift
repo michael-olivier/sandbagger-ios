@@ -3,7 +3,9 @@ import SwiftUI
 /// The pages that open on top of the League tab.
 enum LeaguePage: Hashable {
     case scoring(Event)
-    case manage, golfers, requests, scores
+    case manage, golfers, requests, scores, substitutes
+    /// Who can't play this week.
+    case pickSubstitute(Player)
     case player(Player)
 }
 
@@ -13,10 +15,12 @@ struct ManageLeagueView: View {
 
     var body: some View {
         let week = store.currentWeek, waiting = store.waitingRequests.count
-        let golfers = SampleData.players.count + store.addedGolfers.count
+        let golfers = SampleData.players.count + store.substitutes.count
+        let absent = store.substitutions[week.id]?.count ?? 0
         Page {
             Text(store.league.name).font(.title3)
             row(.scores, "Scores This Week", "\(week.playerIDs.count - store.owing(week).count) of \(week.playerIDs.count) are in")
+            row(.substitutes, "Substitutes", absent == 0 ? "None this week" : "\(absent) filling in this week")
             row(.requests, "Join Requests", waiting == 0 ? "None waiting" : "\(waiting) waiting for your answer")
             row(.golfers, "Golfers", "\(golfers) in the league")
         }
@@ -119,8 +123,12 @@ struct JoinRequestsView: View {
                             .buttonStyle(BigButtonStyle(isPrimary: false))
                             .accessibilityLabel("Decline, \(request.name)")
                     case .added:
-                        Label("\(request.firstName) is in the league, with no team yet", systemImage: "checkmark.circle.fill").font(.headline)
-                        undo(request)
+                        Label("\(request.firstName) is in the league and can fill in as a substitute", systemImage: "checkmark.circle.fill").font(.headline)
+                        if let absent = store.golferReplaced(by: request.id) {
+                            Text("Playing for \(store.player(absent).name) this week").font(.body)
+                        } else {
+                            undo(request)
+                        }
                     case .declined:
                         Text("You declined this request").font(.headline)
                         undo(request)
@@ -152,17 +160,6 @@ struct GolferListView: View {
             }
             .card()
             .accessibilityElement(children: .combine)
-            if !store.addedGolfers.isEmpty {
-                Text("No team yet").font(.title2.bold())
-                ForEach(store.addedGolfers) { golfer in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(golfer.name).font(.title3.bold())
-                        Text("\(golfer.handicap.formatted(.number.precision(.fractionLength(1)))) handicap").font(.body).foregroundStyle(.softText)
-                    }
-                    .card()
-                    .accessibilityElement(children: .combine)
-                }
-            }
             ForEach(store.teams) { team in
                 Text(team.name).font(.title2.bold())
                 ForEach(Array(team.playerIDs.enumerated()), id: \.element) { seat, id in
@@ -173,6 +170,19 @@ struct GolferListView: View {
                     .buttonStyle(.plain)
                 }
             }
+            Text("Substitutes").font(.title2.bold())
+            Text("They have no team, and fill in when someone can't play.").font(.body)
+            ForEach(store.substitutes) { golfer in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(golfer.name).font(.title3.bold())
+                    Text(handicapLabel(golfer.id, in: store)).font(.body).foregroundStyle(.softText)
+                    if let absent = store.golferReplaced(by: golfer.id) {
+                        Text("Playing for \(store.player(absent).name) this week").font(.body)
+                    }
+                }
+                .card()
+                .accessibilityElement(children: .combine)
+            }
             SampleDataNote()
         }
         .navigationTitle("Golfers")
@@ -180,8 +190,86 @@ struct GolferListView: View {
     }
 
     private func detail(_ id: String, seat: Int) -> String {
-        let index = (store.handicaps[id]?.index ?? 0).formatted(.number.precision(.fractionLength(1)))
-        let facts = "\(seat == 0 ? "A" : "B") player, \(index) handicap"
+        let facts = "\(seat == 0 ? "A" : "B") player, \(handicapLabel(id, in: store))"
         return SampleData.notConnected.contains(id) ? facts + "\nHasn't connected in the app yet" : facts
+    }
+}
+
+@MainActor private func handicapLabel(_ id: String, in store: LeagueStore) -> String {
+    "\((store.indexes[id] ?? 0).formatted(.number.precision(.fractionLength(1)))) handicap"
+}
+
+/// Who can't play this week, and who is filling in.
+struct SubstitutesView: View {
+    @Environment(LeagueStore.self) private var store
+
+    var body: some View {
+        let week = store.currentWeek
+        // The regular teams, whoever is filling in.
+        let matches = SampleData.leagueWeeks.first { $0.id == week.id }?.matchups ?? []
+        Page {
+            Text("\(week.name), \(week.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.title3)
+            Text("Tap a golfer who can't play this week.").font(.title2.bold())
+            ForEach(matches) { matchup in
+                let changeable = matchup.playerIDs.filter { store.canChangeSubstitute(for: $0) || store.substitute(for: $0) != nil }
+                if !changeable.isEmpty {
+                    Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.title3.bold())
+                    ForEach(changeable, id: \.self) { row($0) }
+                }
+            }
+            Text("Golfers who already have scores this week aren't listed.").font(.callout).foregroundStyle(.softText)
+        }
+        .navigationTitle("Substitutes")
+        .navigationBarTitleDisplayMode(.large)
+    }
+
+    @ViewBuilder private func row(_ id: String) -> some View {
+        let golfer = store.player(id)
+        if let substitute = store.substitute(for: id) {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(substitute.name).font(.title3.bold())
+                    Text("Playing for \(golfer.name)").font(.body).foregroundStyle(.softText)
+                }
+                .accessibilityElement(children: .combine)
+                if store.canChangeSubstitute(for: id) {
+                    Button("Put \(golfer.firstName) Back In") { store.setSubstitute(nil, for: id) }
+                        .buttonStyle(BigButtonStyle(isPrimary: false))
+                }
+            }
+            .card()
+        } else {
+            NavigationLink(value: LeaguePage.pickSubstitute(golfer)) {
+                LinkRow(title: golfer.name, detail: handicapLabel(id, in: store))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// Picks who fills in for one golfer.
+struct PickSubstituteView: View {
+    let golfer: Player
+    @Environment(LeagueStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let free = store.substitutes.filter { store.golferReplaced(by: $0.id) == nil }
+        Page {
+            Text("Who is playing for \(golfer.name)?").font(.largeTitle.bold())
+            Text("They use their own handicap. The points go to \(store.team(for: golfer.id)?.name ?? "the team").").font(.title3)
+            if free.isEmpty { Text("Every substitute is already playing this week.").font(.title3.bold()) }
+            ForEach(free) { substitute in
+                Button {
+                    store.setSubstitute(substitute, for: golfer.id)
+                    dismiss()
+                } label: {
+                    LinkRow(title: substitute.name, detail: handicapLabel(substitute.id, in: store))
+                }
+                .buttonStyle(.plain)
+            }
+            Text("Join requests you accept show up here too.").font(.callout).foregroundStyle(.softText)
+        }
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

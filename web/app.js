@@ -1,6 +1,6 @@
 // The screens of the web preview. Each view returns HTML for its page; taps are handled in `actions`.
 import {
-  Store, league, localLeagues, weeks, profiles, holesOf, parsFor, parFor, toPar, holeName, pointsLabel, list, pairings, inMatch, isOpenForScoring,
+  Store, league, localLeagues, regularWeeks, profiles, holesOf, parsFor, parFor, toPar, holeName, pointsLabel, list, pairings, inMatch, isOpenForScoring,
   teams, joinRequests, notConnected,
 } from './golf.js';
 
@@ -46,7 +46,7 @@ const flagIcon = '<svg class="icon" aria-hidden="true" width="24" height="24" vi
 let store = new Store('leagueAndTournament', { storage });
 let state;
 const freshState = () => ({
-  tab: 'home', leagueSection: 'results', week: weeks.length - 1, tourSection: 'leaders', ranking: 'net', find: '',
+  tab: 'home', leagueSection: 'results', week: regularWeeks.length - 1, tourSection: 'leaders', ranking: 'net', find: '',
   /** Pages open in each tab, the front one last. */
   stacks: Object.fromEntries(['home', 'league', 'tournaments', 'settings'].map(tab => [tab, [{ view: tab }]])),
   /** A tournament round covers the whole screen. */
@@ -66,7 +66,7 @@ const choices = (action, selected, options) =>
 
 const LOOKS = [['#2D5238', '#fff'], ['#A7C957', '#1E3321'], ['#F2E8CF', '#1E3321'], ['#1E3321', '#fff']];
 function avatar(id, size = 36) {
-  if (id !== 'me' && id !== 'p18') return `<img class="avatar" src="assets/avatars/${id}.jpg" alt="" style="width:${size}px;height:${size}px">`;
+  if (/^p(\d|1[0-7])$/.test(id)) return `<img class="avatar" src="assets/avatars/${id}.jpg" alt="" style="width:${size}px;height:${size}px">`;
   const [fill, text] = LOOKS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % LOOKS.length];
   const initials = store.player(id).name.split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
   return `<span class="avatar" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${size * 0.36}px;background:${fill};color:${text}">${esc(initials)}</span>`;
@@ -80,7 +80,7 @@ const first = id => store.player(id).firstName;
 const holesLabel = e => (e.holeCount === 9 ? (e.isBackNine ? 'Back 9' : 'Front 9') : `${e.holeCount} holes`);
 const shortFacts = e => `${holesLabel(e)} • ${e.sideGame ?? e.course.name}`;
 const kindLabel = e => (e.kind === 'league' ? `LEAGUE: ${e.name}` : 'TOURNAMENT');
-const eventByID = id => [...weeks, ...store.upcoming, store.myTournament].find(e => e?.id === id);
+const eventByID = id => [...store.weeks, ...store.upcoming, store.myTournament].find(e => e?.id === id);
 
 // MARK: Pages
 
@@ -109,7 +109,7 @@ const views = {
     if (!e) return titled('Event', '<p>This event is finished.</p>', { back: true, large: false });
     const group = (title, ids) => card(`<h2>${esc(title)}</h2>${ids.map(p => {
       const seat = m && (pairings(m)[0].home === p || pairings(m)[0].away === p ? 'A' : 'B');
-      return `<div class="person">${avatar(p, 44)}<div><b class="t3 regular">${esc(store.player(p).name)}</b>${seat ? `<p class="soft">${seat} player, ${store.handicap(p).index.toFixed(1)} handicap</p>` : ''}</div></div>`;
+      return `<div class="person">${avatar(p, 44)}<div><b class="t3 regular">${esc(store.player(p).name)}</b>${seat ? `<p class="soft">${seat} player, ${store.index(p).toFixed(1)} handicap</p>` : ''}</div></div>`;
     }).join('')}`);
     return titled(e.name, `<div class="facts"><p class="headline soft">${esc(kindLabel(e))}</p><h2 class="t1">${esc(store.title(e))}</h2>
         <p>${clock(e.date)} • ${longDay(e.date)}</p><p>${e.course.name}, ${e.holeCount} holes</p>${e.holeCount === 9 ? `<p>${holesLabel(e)}</p>` : ''}${e.sideGame ? `<p>${esc(e.sideGame)}</p>` : ''}</div>
@@ -120,7 +120,7 @@ const views = {
   league: () => {
     if (!store.isInLeague) return titled('League', `<h2>You're not in a league yet</h2>${joinCards()}`);
     const section = { results: weekBoard, standings: seasonBoard, rules: () => rules(store.currentWeek) }[state.leagueSection]();
-    return titled('League', `<p class="t3">${league.name}</p>${thisWeek()}${store.isDirector ? button('Manage League', 'push', 'manage', { plain: true }) : ''}${choices('leagueSection', state.leagueSection, [['results', 'Results'], ['standings', 'Standings'], ['rules', 'Rules']])}${section}`);
+    return titled('League', `<p class="t3">${league.name}</p>${thisWeek()}${store.playsInLeague && store.substituteFor(store.userID) ? card(label(info(20), `${store.player(store.substituteFor(store.userID)).name} is playing for you this week`)) : ''}${store.isDirector ? button('Manage League', 'push', 'manage', { plain: true }) : ''}${choices('leagueSection', state.leagueSection, [['results', 'Results'], ['standings', 'Standings'], ['rules', 'Rules']])}${section}`);
   },
   tournaments: () => {
     const e = store.myTournament;
@@ -152,8 +152,9 @@ const views = {
   }).join('')}`, { back: true }),
   manage: () => titled('Manage League', `<p class="t3">${league.name}</p>
     ${linkRow('scores', 'Scores This Week', `${store.currentWeek.playerIDs.length - store.owing(store.currentWeek).length} of ${store.currentWeek.playerIDs.length} are in`)}
+    ${linkRow('substitutes', 'Substitutes', absentCount() ? `${absentCount()} filling in this week` : 'None this week')}
     ${linkRow('requests', 'Join Requests', store.waitingRequests.length ? `${store.waitingRequests.length} waiting for your answer` : 'None waiting')}
-    ${linkRow('golfers', 'Golfers', `${teams.length * 2 + store.addedGolfers.length} in the league`)}`, { back: true }),
+    ${linkRow('golfers', 'Golfers', `${teams.length * 2 + store.substitutes.length} in the league`)}`, { back: true }),
   scores: () => {
     const e = store.currentWeek, owing = store.owing(e);
     const progress = id => {
@@ -165,15 +166,33 @@ const views = {
       return card(`<h3>${m.home.name} vs. ${m.away.name}</h3>${missing.length ? missing.map(id => `<div class="person">${avatar(id, 44)}<div><b class="t3 regular">${esc(store.player(id).name)}</b><p class="soft">${progress(id)}</p></div></div>`).join('') : label(check(20), 'All scores are in')}`);
     }).join('')}`, { back: true });
   },
+  substitutes: () => {
+    const e = store.currentWeek, regular = regularWeeks.find(w => w.id === e.id);
+    const row = id => {
+      const golfer = store.player(id), substitute = store.substituteFor(id);
+      return substitute ? card(`<div><h3>${store.player(substitute).name}</h3><p class="soft">Playing for ${golfer.name}</p></div>${store.canChangeSubstitute(id) ? button(`Put ${golfer.firstName} Back In`, 'substitute', `/${id}`, { plain: true }) : ''}`)
+        : linkRow(`pickSubstitute/${id}`, golfer.name, `${store.index(id).toFixed(1)} handicap`);
+    };
+    return titled('Substitutes', `<p class="t3">${e.name}, ${longDay(e.date)}</p><h2>Tap a golfer who can't play this week.</h2>${regular.matchups.map(m => {
+      const open = inMatch(m).filter(id => store.canChangeSubstitute(id) || store.substituteFor(id));
+      return open.length ? `<h3>${m.home.name} vs. ${m.away.name}</h3>${open.map(row).join('')}` : '';
+    }).join('')}<p class="callout soft">Golfers who already have scores this week aren't listed.</p>`, { back: true });
+  },
+  pickSubstitute: ({ id }) => {
+    const free = store.substitutes.filter(p => !store.golferReplaced(p.id));
+    return titled('', `<h2 class="huge">Who is playing for ${store.player(id).name}?</h2><p class="t3">They use their own handicap. The points go to ${store.team(id).name}.</p>
+      ${free.length ? free.map(p => `<button class="card row" ${act('substitute', `${p.id}/${id}`)}><span><b class="t3">${p.name}</b><span class="soft">${store.index(p.id).toFixed(1)} handicap</span></span>${icon('forward', 20, 3)}</button>`).join('') : '<h3>Every substitute is already playing this week.</h3>'}
+      <p class="callout soft">Join requests you accept show up here too.</p>`, { back: true, large: false });
+  },
   requests: () => titled('Join Requests', `${label(info(18), 'Sample requests. Nobody is emailed.', 'small')}${joinRequests.map(r => {
     const answer = store.answers[r.id], undo = button('Undo', 'answer', `${r.id}/`, { plain: true, aria: `Undo, ${r.name}` });
-    return card(`<div><h2>${r.name}</h2><p class="t3">Handicap ${r.handicap.toFixed(1)}</p><p>“${r.message}”</p></div>${answer === 'added' ? label(check(20), `${r.name.split(' ')[0]} is in the league, with no team yet`) + undo
+    return card(`<div><h2>${r.name}</h2><p class="t3">Handicap ${r.handicap.toFixed(1)}</p><p>“${r.message}”</p></div>${answer === 'added' ? label(check(20), `${r.name.split(' ')[0]} is in the league and can fill in as a substitute`) + (store.golferReplaced(r.id) ? `<p>Playing for ${store.player(store.golferReplaced(r.id)).name} this week</p>` : undo)
       : answer === 'declined' ? `<p class="headline">You declined this request</p>${undo}`
         : button('Add to League', 'answer', `${r.id}/added`, { aria: `Add to League, ${r.name}` }) + button('Decline', 'answer', `${r.id}/declined`, { plain: true, aria: `Decline, ${r.name}` })}`);
   }).join('')}`, { back: true }),
   golfers: () => titled('Golfers', `${card(`<h3>League code: ${league.code}</h3><p>Golfers on this list enter it to connect in the app.</p>`, 'note')}
-    ${store.addedGolfers.length ? `<h2>No team yet</h2>${store.addedGolfers.map(g => card(`<h3>${g.name}</h3><p class="soft">${g.handicap.toFixed(1)} handicap</p>`, 'note')).join('')}` : ''}
-    ${teams.map(t => `<h2>${t.name}</h2>${t.playerIDs.map((id, seat) => linkRow(`player/${id}`, store.player(id).name, `${seat ? 'B' : 'A'} player, ${store.handicap(id).index.toFixed(1)} handicap${notConnected.includes(id) ? "<br>Hasn't connected in the app yet" : ''}`)).join('')}`).join('')}${sampleNote()}`, { back: true }),
+    ${teams.map(t => `<h2>${t.name}</h2>${t.playerIDs.map((id, seat) => linkRow(`player/${id}`, store.player(id).name, `${seat ? 'B' : 'A'} player, ${store.handicap(id).index.toFixed(1)} handicap${notConnected.includes(id) ? "<br>Hasn't connected in the app yet" : ''}`)).join('')}`).join('')}
+    <h2>Substitutes</h2><p>They have no team, and fill in when someone can't play.</p>${store.substitutes.map(p => card(`<h3>${p.name}</h3><p class="soft">${store.index(p.id).toFixed(1)} handicap</p>${store.golferReplaced(p.id) ? `<p>Playing for ${store.player(store.golferReplaced(p.id)).name} this week</p>` : ''}`, 'note')).join('')}${sampleNote()}`, { back: true }),
   whoIsPlaying: ({ id }) => {
     const e = eventByID(id), open = store.status(e).playerIDs ?? [], mine = open.includes(store.userID);
     return { top: scoringHeader(), cls: 'scoring', key: 'who', body: `<h1 class="huge">Who are you keeping score for?</h1>
@@ -256,6 +275,7 @@ function drawMoire(canvas) {
 
 // MARK: League and tournaments
 
+const absentCount = () => Object.keys(store.substitutions[store.currentWeek.id] ?? {}).length;
 /** A card that opens another page. */
 const linkRow = (page, title, detail) => `<button class="card row" ${act('push', page)}><span><b class="t3">${esc(title)}</b><span class="soft">${detail}</span></span>${icon('forward', 20, 3)}</button>`;
 
@@ -267,8 +287,8 @@ function thisWeek() {
 }
 
 function weekBoard() {
-  const e = weeks[state.week];
-  const step = (by, mark, name) => `<button ${act('week', by)} aria-label="${name}"${weeks[state.week + by] ? '' : ' disabled'}>${icon(mark, 28, 3)}</button>`;
+  const e = store.weeks[state.week];
+  const step = (by, mark, name) => `<button ${act('week', by)} aria-label="${name}"${store.weeks[state.week + by] ? '' : ' disabled'}>${icon(mark, 28, 3)}</button>`;
   return `<div class="week">${step(-1, 'back', 'Previous week')}<div><h2 class="t1">${e.name}</h2><p>${monthDay(e.date)}</p></div>${step(1, 'forward', 'Next week')}</div>
     <h2>Team matches</h2>${e.matchups.map(m => matchCard(e, m)).join('')}<h2>Best scores</h2>${leaderboard(e, 'net')}`;
 }
@@ -325,7 +345,7 @@ function playerDetail(id) {
 }
 
 const TOPICS = {
-  matchPlay: ['How match play works', 'Each team has an A player and a B player. The A players play each other, and so do the B players.', "The lower score on a hole wins that hole. The score on every other hole doesn't matter.", 'Whoever wins more holes wins the match and 1 point.', 'The team that wins more holes in all, adding both golfers together, gets 1 more point.', 'If either one is tied, each side gets half a point.'],
+  matchPlay: ['How match play works', 'Each team has an A player and a B player. The A players play each other, and so do the B players.', "The lower score on a hole wins that hole. The score on every other hole doesn't matter.", 'Whoever wins more holes wins the match and 1 point.', 'The team that wins more holes in all, adding both golfers together, gets 1 more point.', 'If either one is tied, each side gets half a point.', "If a golfer can't play, the league director can name a substitute, who uses their own handicap. The points still go to the team."],
   strokes: ['How handicap strokes work', 'The golfer with the higher handicap gets strokes from their opponent.', 'For 9 holes, it is about half the difference between their handicaps. With 12.1 and 8.3, the 12.1 golfer gets 2 strokes.', 'The strokes go on the hardest holes. Every course ranks its holes from hardest to easiest, called the stroke index.', "On a stroke hole, 1 is taken off that golfer's score. A 5 counts as a 4."],
   keeping: ['Keeping score', 'Count every swing at the ball, plus any penalty strokes.', 'Each hole starts at par. Tap + or − to match what you made.', 'After the last hole, check your card and submit it.'],
   dots: ['What the dots mean', 'Each golfer has one dot for every hole.', 'Green: won the hole. X: lost the hole. Gray: tied, or still being played.', 'Handicap strokes are already counted.', 'The highest score you can enter on a hole is double par.'],
@@ -435,7 +455,7 @@ function review(s) {
 
 function scorecard(s) {
   const e = s.event, m = store.matchup(e, s.ids[0]), holes = holesOf(e);
-  const named = id => `${esc(first(id))} (${store.handicap(id).index.toFixed(1)})`, strokes = n => (n === 1 ? '1 Stroke' : `${n} Strokes`);
+  const named = id => `${esc(first(id))} (${store.index(id).toFixed(1)})`, strokes = n => (n === 1 ? '1 Stroke' : `${n} Strokes`);
   const total = list => list.reduce((a, b) => a + b, 0);
   const line = (title, values, end, extra = '') => `<div class="line ${extra}"><span>${title}</span>${values.map(v => `<span>${v}</span>`).join('')}<b>${end}</b></div>`;
   const parLines = tees => {
@@ -675,6 +695,7 @@ const actions = {
   play,
   manage: () => { state.stacks.league.length = 1; state.tab = 'league'; push('manage'); },
   answer: v => { const [id, answer] = v.split('/'); store.answer(id, answer || null); },
+  substitute: v => { const [id, golfer] = v.split('/'); store.setSubstitute(id || null, golfer); if (id) stack().pop(); },
   finishLater: () => {
     const s = state.sheet.session;
     store.pause(s.event, s.ids, unsavedChanges(s));

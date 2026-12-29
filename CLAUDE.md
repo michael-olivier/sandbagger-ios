@@ -7,6 +7,7 @@ Native SwiftUI golf league app. Read `docs/BRIEF.md` for users, MVP scope and sc
 - Casual play is hidden, not deleted: see `Sandbagger/Features.swift`. UI tests show it with `-casualPlay`.
 - Log in is fake (`DemoLogin` picks a demo golfer, `PhoneAccounts` keeps sign ups on the phone). UI tests skip it and the splash with `-skipSplash`.
 - One person can hold several roles, each in one league: `LeagueStore.roles(in:)`. Use `playsInLeague` for matches and `isDirector` for Manage League. `isInLeague` means either.
+- A substitute replaces the absent golfer's ID in that week's `Event` (`Event.substituting`). Read weeks from `store.weeks`, not `SampleData.leagueWeeks`, and handicaps from `store.indexes`.
 - Leaving a round asks first. Finish Later keeps a changed but unsaved hole as a draft; it still doesn't count.
 - Every hole is suggested at par, but counts only once the user saves it.
 - Leaderboards show submitted scorecards only. No live scoring.

@@ -302,12 +302,62 @@ struct LeagueStoreTests {
         #expect(DemoLogin.profile(username: "pat", password: "golf") == .director)
     }
 
+    @Test func aSubstituteTakesTheSeatAndTheTeamKeepsThePoints() throws {
+        let file = temporaryFile()
+        let store = LeagueStore(fileURL: file), dana = SampleData.substitutes[0]
+        store.setSubstitute(dana, for: "p1")
+        let week = LeagueStore(fileURL: file).currentWeek // saved
+        let match = try #require(week.matchup(for: "p0"))
+        #expect(match.home.playerIDs == ["p0", "p19"] && match.opponent(of: "p19") == "p9")
+        #expect(week.matchup(for: "p1") == nil && !week.playerIDs.contains("p1"))
+        #expect(store.weeks[0].matchup(for: "p1") != nil) // other weeks stay as they were
+        // Megan's 14.0 against Dana's 10.5 is 8 and 6 over nine holes, so she gets 2 strokes.
+        #expect(store.strokesReceived(by: "p9", in: week).reduce(0, +) == 2)
+
+        let before = try #require(store.standings.first { $0.team.name == "Aces" })
+        for hole in 0..<9 {
+            store.saveHole(hole, strokes: ["p0": 3, "p19": 3, "p8": 6, "p9": 6], event: week)
+        }
+        #expect(store.submit(event: week, playerIDs: match.playerIDs))
+        let after = try #require(store.standings.first { $0.team.name == "Aces" })
+        #expect(after.points == before.points + 3 && after.wins == before.wins + 1)
+        #expect(store.leaderboard(week).contains { $0.playerID == "p19" })
+        // Locked once there are scores.
+        store.setSubstitute(nil, for: "p1")
+        #expect(store.substitute(for: "p1") == dana)
+    }
+
+    @Test func substitutesFollowTheRules() {
+        let store = LeagueStore(fileURL: temporaryFile())
+        let dana = SampleData.substitutes[0], ray = SampleData.substitutes[1]
+        store.setSubstitute(dana, for: "p1")
+        store.setSubstitute(dana, for: "p8") // already playing
+        store.setSubstitute(ray, for: "p2") // Tom's scores are in
+        store.setSubstitute(SampleData.possibleSubstitutes[2], for: "p9") // Nina hasn't been let in
+        #expect(store.substitutions == ["week4": ["p1": "p19"]])
+        store.setSubstitute(nil, for: "p1")
+        #expect(store.currentWeek == SampleData.leagueWeeks[3])
+
+        // Someone filling in can't be taken out of the league until their golfer is back.
+        let nina = SampleData.joinRequests[0]
+        store.answer(nina, .added)
+        store.setSubstitute(store.player(nina.id), for: "p0")
+        store.answer(nina, nil)
+        #expect(store.requestAnswers[nina.id] == .added)
+        // Michael is out, so there is nothing of theirs to play in the league this week.
+        #expect(store.nextRound?.id == "classic" && store.owing(store.currentWeek).contains(nina.id))
+
+        let tom = LeagueStore(profile: .leagueOnly, fileURL: temporaryFile())
+        tom.setSubstitute(dana, for: "p3")
+        #expect(tom.substitutions.isEmpty) // not a director
+    }
+
     @Test func onlyADirectorAnswersRequests() {
         let file = temporaryFile()
         let pat = LeagueStore(profile: .director, fileURL: file), nina = SampleData.joinRequests[0]
         pat.answer(nina, .added)
         let reopened = LeagueStore(profile: .director, fileURL: file)
-        #expect(reopened.addedGolfers == [nina] && !reopened.waitingRequests.contains(nina))
+        #expect(reopened.substitutes.map(\.id).contains(nina.id) && !reopened.waitingRequests.contains(nina))
         reopened.answer(nina, nil)
         #expect(reopened.waitingRequests == SampleData.joinRequests)
 

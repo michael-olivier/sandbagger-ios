@@ -32,10 +32,14 @@ import Foundation
 @main struct ExportFixtures {
     @MainActor static func main() throws {
         var cases: [[String: Any]] = []
-        for (number, profile) in DemoProfile.demos.enumerated() {
+        // Every golfer, then Michael again with Dana filling in for Sarah.
+        let runs: [(DemoProfile, [String: String])] = DemoProfile.demos.map { ($0, [:]) } + [(.leagueAndTournament, ["p1": "p19"])]
+        for (number, run) in runs.enumerated() {
+            let (profile, substitutes) = run
             let file = URL.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "scorecards.json")
             let store = LeagueStore(profile: profile, fileURL: file)
-            cases.append(["profile": profile.rawValue, "played": false, "expected": snapshot(store)])
+            for (golfer, id) in substitutes { store.setSubstitute(store.player(id), for: golfer) }
+            if substitutes.isEmpty { cases.append(["profile": profile.rawValue, "played": false, "expected": snapshot(store)]) }
             // Then with this golfer's own rounds entered, using made-up scores both sides can repeat.
             var entered: [[String: Any]] = []
             for event in [store.myWeek, store.myTournament].compactMap({ $0 }) {
@@ -48,7 +52,9 @@ import Foundation
                 }
                 store.submit(event: event, playerIDs: ids)
             }
-            cases.append(["profile": profile.rawValue, "played": true, "entered": entered, "expected": snapshot(store)])
+            var played: [String: Any] = ["profile": profile.rawValue, "played": true, "entered": entered, "expected": snapshot(store)]
+            if !substitutes.isEmpty { played["substitutes"] = substitutes }
+            cases.append(played)
             store.deleteSavedData()
         }
         let data = try JSONSerialization.data(withJSONObject: cases, options: [.sortedKeys, .prettyPrinted])

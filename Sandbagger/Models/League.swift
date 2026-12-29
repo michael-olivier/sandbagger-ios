@@ -34,6 +34,7 @@ struct JoinRequest: Identifiable, Hashable, Sendable {
     let name: String
     let handicap: Double
     let message: String
+    var tees = Tees.mens
 
     var firstName: String { String(name.split(separator: " ").first ?? "") }
 }

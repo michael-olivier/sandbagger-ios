@@ -97,7 +97,7 @@ struct LeagueScorecard: View {
 
     private func nameAndHandicap(_ id: String) -> String {
         let name = store.player(id).firstName
-        guard let index = store.handicaps[id]?.index else { return name }
+        guard let index = store.indexes[id] else { return name }
         return "\(name) (\(index.formatted(.number.precision(.fractionLength(1)))))"
     }
 

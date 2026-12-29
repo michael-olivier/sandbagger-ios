@@ -203,7 +203,7 @@ struct EventDetailView: View {
                     Avatar(player: store.player(id), size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.player(id).name).font(.title3)
-                        if let seat = matchup?.seat(of: id), let index = store.handicaps[id]?.index {
+                        if let seat = matchup?.seat(of: id), let index = store.indexes[id] {
                             Text("\(seat) player, \(index.formatted(.number.precision(.fractionLength(1)))) handicap")
                                 .font(.body).foregroundStyle(.softText)
                         }

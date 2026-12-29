@@ -58,8 +58,19 @@ enum SampleData {
     /// On the golfer list, but hasn't connected in the app yet.
     static let notConnected: Set<String> = ["p7"]
 
+    /// In the league without a team. They fill in when someone can't play.
+    static let substitutes = [
+        Player(id: "p19", name: "Dana Cole", ghinNumber: "", chosenTees: .womens),
+        Player(id: "p20", name: "Ray Simmons", ghinNumber: ""),
+    ]
+    /// Everyone who could ever fill in, including people still asking to join.
+    static let possibleSubstitutes = substitutes
+        + joinRequests.map { Player(id: $0.id, name: $0.name, ghinNumber: "", chosenTees: $0.tees) }
+    static let substituteIndexes: [String: Double] = ["p19": 10.5, "p20": 17.0]
+        .merging(joinRequests.map { ($0.id, $0.handicap) }) { first, _ in first }
+
     static let joinRequests = [
-        JoinRequest(id: "nina", name: "Nina Patel", handicap: 14.2, message: "I can play every week."),
+        JoinRequest(id: "nina", name: "Nina Patel", handicap: 14.2, message: "I can play every week.", tees: .womens),
         JoinRequest(id: "greg", name: "Greg Holt", handicap: 21.6, message: "I played here two summers ago."),
     ]
 
@@ -143,7 +154,7 @@ enum SampleData {
     /// One other league match is always missing Kelly's card.
     static func isOpen(_ event: Event, _ playerID: String, for userID: String) -> Bool {
         switch event.id {
-        case "week4": playerID == "p11" || event.matchup(for: userID)?.playerIDs.contains(playerID) == true
+        case "week4": playerID == "p11" || leagueWeeks.last?.matchup(for: userID)?.playerIDs.contains(playerID) == true
         case "classic": playerID == userID
         default: false
         }

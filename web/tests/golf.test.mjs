@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Store, weeks, pointsLabel, profiles } from '../golf.js';
+import { Store, pointsLabel, profiles } from '../golf.js';
 
 const cases = JSON.parse(readFileSync(new URL('fixtures.json', import.meta.url)));
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
 const michael = new Store('leagueAndTournament');
 const tournament = michael.myTournament;
-const allEvents = [...weeks, tournament], coming = michael.upcoming.filter(e => e.date > new Date(Date.now() + 864e5));
+const coming = michael.upcoming.filter(e => e.date > new Date(Date.now() + 864e5));
+
+const eventsOf = store => [...store.weeks, tournament];
 
 function snapshot(store) {
+  const { weeks } = store, allEvents = eventsOf(store);
   const board = ranking => allEvents.map(e => store.leaderboard(e, ranking).map(r => `${r.place} ${r.id} ${r.gross} ${r.handicap}`));
   return {
     upcoming: store.upcoming.map(e => e.id), nextRound: store.nextRound?.id ?? '', lastRound: store.lastRound?.score ?? 0,
@@ -29,12 +32,14 @@ function snapshot(store) {
   };
 }
 
-test('covers every demo golfer, before and after playing', () => assert.equal(cases.length, profiles.length * 2));
+test('covers every demo golfer, before and after playing', () => assert.equal(cases.length, profiles.length * 2 + 1));
 
 for (const c of cases) {
-  test(`${c.profile}, ${c.played ? 'after' : 'before'} playing, matches the app`, () => {
+  test(`${c.profile}, ${c.substitutes ? 'with a substitute, ' : ''}${c.played ? 'after' : 'before'} playing, matches the app`, () => {
     const storage = memory();
     let store = new Store(c.profile, { storage });
+    for (const [golfer, id] of Object.entries(c.substitutes ?? {})) store.setSubstitute(id, golfer);
+    const allEvents = eventsOf(store);
     for (const { event, hole, strokes } of c.entered ?? []) store.saveHole(allEvents.find(e => e.id === event), hole, strokes);
     for (const id of new Set((c.entered ?? []).map(e => e.event))) {
       const event = allEvents.find(e => e.id === id);
@@ -66,10 +71,25 @@ test('one person can play and direct', () => {
   assert.deepEqual(pat.roles(), ['director']);
   assert.deepEqual(pat.owing(pat.currentWeek), ['p11']);
   pat.answer('nina', 'added');
-  assert.deepEqual(new Store('director', { storage }).addedGolfers.map(g => g.id), ['nina']);
+  assert.deepEqual(new Store('director', { storage }).substitutes.map(g => g.id), ['p19', 'p20', 'nina']);
   const tom = new Store('leagueOnly');
   tom.answer('nina', 'added');
   assert.deepEqual(tom.answers, {});
+});
+
+test('a substitute cannot be named twice, or once there are scores', () => {
+  const store = new Store('leagueAndTournament');
+  store.setSubstitute('p19', 'p1');
+  store.setSubstitute('p19', 'p8'); // already playing
+  store.setSubstitute('p20', 'p2'); // Tom's scores are in
+  store.setSubstitute('nina', 'p9'); // not let in yet
+  assert.deepEqual(store.substitutions, { week4: { p1: 'p19' } });
+  store.saveHole(store.currentWeek, 0, { p19: 4 });
+  store.setSubstitute(null, 'p1');
+  assert.equal(store.substituteFor('p1'), 'p19');
+  const tom = new Store('leagueOnly');
+  tom.setSubstitute('p19', 'p3');
+  assert.deepEqual(tom.substitutions, {});
 });
 
 test('submitted cards are locked, and unfinished ones cannot be submitted', () => {

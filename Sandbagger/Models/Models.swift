@@ -42,7 +42,7 @@ struct Team: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
     /// The A player first, then the B player.
-    let playerIDs: [String]
+    var playerIDs: [String]
 }
 
 struct Player: Identifiable, Hashable, Codable, Sendable {
@@ -66,8 +66,8 @@ struct Player: Identifiable, Hashable, Codable, Sendable {
 /// Two teams facing each other in one league week.
 struct Matchup: Identifiable, Hashable, Sendable {
     let id: String
-    let home: Team
-    let away: Team
+    var home: Team
+    var away: Team
 
     /// The two A players face each other, and so do the two B players.
     var pairings: [(home: String, away: String)] {
@@ -128,7 +128,7 @@ struct Event: Identifiable, Hashable, Sendable {
     let date: Date
     let course: Course
     let holeCount: Int
-    let playerIDs: [String]
+    var playerIDs: [String]
     var matchups: [Matchup] = []
     /// League weeks only.
     var format = LeagueFormat.matchPlay
@@ -192,4 +192,19 @@ struct Scorecard: Codable, Hashable, Sendable {
     var isSubmitted: Bool { submittedAt != nil }
     /// Total strokes, available only once every hole is saved.
     var gross: Int? { isComplete ? strokes.compactMap { $0 }.reduce(0, +) : nil }
+}
+
+extension Event {
+    /// The same event with substitutes in the absent golfers' places, by player ID.
+    func substituting(_ substitutes: [String: String]) -> Event {
+        guard !substitutes.isEmpty else { return self }
+        func swap(_ ids: [String]) -> [String] { ids.map { substitutes[$0] ?? $0 } }
+        var event = self
+        event.playerIDs = swap(playerIDs)
+        for i in event.matchups.indices {
+            event.matchups[i].home.playerIDs = swap(matchups[i].home.playerIDs)
+            event.matchups[i].away.playerIDs = swap(matchups[i].away.playerIDs)
+        }
+        return event
+    }
 }

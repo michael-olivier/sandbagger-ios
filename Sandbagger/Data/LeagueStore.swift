@@ -9,7 +9,8 @@ final class LeagueStore {
     private let newGolfer: Player?
     let league = SampleData.league
     let teams = SampleData.teams
-    let weeks = SampleData.leagueWeeks
+    /// With this week's substitutes in place of the golfers who can't play.
+    var weeks: [Event] { SampleData.leagueWeeks.map { $0.substituting(substitutions[$0.id] ?? [:]) } }
     let tournament = SampleData.tournament
     var currentUserID: String { profile.playerID }
     let handicaps: [String: HandicapRecord]
@@ -25,12 +26,15 @@ final class LeagueStore {
     private var drafts: [String: [Int: [String: Int]]] = [:]
     /// The director's answers to people who asked to join, by request ID.
     private(set) var requestAnswers: [String: JoinRequest.Answer] = [:]
+    /// Who is filling in for whom: event ID, then the absent golfer's ID, then the substitute's.
+    private(set) var substitutions: [String: [String: String]] = [:]
     private let fileURL: URL
     private var casualURL: URL { fileURL.deletingLastPathComponent().appending(path: "casual-rounds.json") }
     private var favoritesURL: URL { fileURL.deletingLastPathComponent().appending(path: "favorite-courses.json") }
 
     private var membershipURL: URL { fileURL.deletingLastPathComponent().appending(path: "league.json") }
     private var draftsURL: URL { fileURL.deletingLastPathComponent().appending(path: "unsaved-holes.json") }
+    private var substitutesURL: URL { fileURL.deletingLastPathComponent().appending(path: "substitutes.json") }
     private var answersURL: URL { fileURL.deletingLastPathComponent().appending(path: "join-requests.json") }
 
     init(
@@ -59,6 +63,9 @@ final class LeagueStore {
             if FileManager.default.fileExists(atPath: draftsURL.path) {
                 drafts = try JSONDecoder().decode([String: [Int: [String: Int]]].self, from: Data(contentsOf: draftsURL))
             }
+            if FileManager.default.fileExists(atPath: substitutesURL.path) {
+                substitutions = try JSONDecoder().decode([String: [String: String]].self, from: Data(contentsOf: substitutesURL))
+            }
             if FileManager.default.fileExists(atPath: answersURL.path) {
                 requestAnswers = try JSONDecoder().decode([String: JoinRequest.Answer].self, from: Data(contentsOf: answersURL))
             }
@@ -68,17 +75,18 @@ final class LeagueStore {
     }
 
     var currentWeek: Event { weeks[weeks.count - 1] }
-    var indexes: [String: Double] { handicaps.mapValues(\.index) }
+    var indexes: [String: Double] { handicaps.mapValues(\.index).merging(SampleData.substituteIndexes) { own, _ in own } }
 
     func player(_ id: String) -> Player {
         if let newGolfer, newGolfer.id == id { return newGolfer }
-        return (SampleData.everyone + [SampleData.director] + casualRounds.flatMap(\.players)).first { $0.id == id }!
+        return (SampleData.everyone + [SampleData.director] + SampleData.possibleSubstitutes + casualRounds.flatMap(\.players)).first { $0.id == id }!
     }
     func team(for playerID: String) -> Team? { teams.first { $0.playerIDs.contains(playerID) } }
 
     /// Their team, or their role when they don't play.
     func place(of playerID: String) -> String {
-        team(for: playerID)?.name ?? (SampleData.directorsOf[league.id]?.contains(playerID) == true ? "League director" : "Not in a league")
+        if substitutes.contains(where: { $0.id == playerID }) { return "Substitute" }
+        return team(for: playerID)?.name ?? (SampleData.directorsOf[league.id]?.contains(playerID) == true ? "League director" : "Not in a league")
     }
 
     var me: Player { player(currentUserID) }
@@ -125,7 +133,7 @@ final class LeagueStore {
     }
 
     func deleteSavedData() {
-        for url in [fileURL, casualURL, favoritesURL, membershipURL, draftsURL, answersURL] { try? FileManager.default.removeItem(at: url) }
+        for url in [fileURL, casualURL, favoritesURL, membershipURL, draftsURL, answersURL, substitutesURL] { try? FileManager.default.removeItem(at: url) }
     }
 
     /// The tournament, only when this golfer is entered in it.
@@ -184,13 +192,37 @@ final class LeagueStore {
 
     /// People still waiting for the director's answer.
     var waitingRequests: [JoinRequest] { SampleData.joinRequests.filter { requestAnswers[$0.id] == nil } }
-    /// People the director let in, who have no team yet.
-    var addedGolfers: [JoinRequest] { SampleData.joinRequests.filter { requestAnswers[$0.id] == .added } }
+    /// In the league with no team: the regular substitutes, and anyone the director let in.
+    var substitutes: [Player] {
+        SampleData.possibleSubstitutes.filter { SampleData.substitutes.contains($0) || requestAnswers[$0.id] == .added }
+    }
 
     /// `nil` takes an answer back.
     func answer(_ request: JoinRequest, _ answer: JoinRequest.Answer?) {
-        guard isDirector else { return }
+        guard isDirector, golferReplaced(by: request.id) == nil else { return }
         requestAnswers[request.id] = answer
+        save()
+    }
+
+    /// The absent golfer someone is filling in for this week.
+    func golferReplaced(by substituteID: String) -> String? {
+        substitutions[currentWeek.id]?.first { $0.value == substituteID }?.key
+    }
+    /// Who is filling in for this golfer this week.
+    func substitute(for playerID: String) -> Player? { substitutions[currentWeek.id]?[playerID].map(player) }
+
+    /// Once a golfer has a score this week, their place can't change hands.
+    func canChangeSubstitute(for playerID: String) -> Bool {
+        let week = currentWeek, id = substitutions[week.id]?[playerID] ?? playerID
+        return card(event: week, playerID: id).strokes.allSatisfy { $0 == nil }
+            && drafts[week.id]?.values.contains { $0[id] != nil } != true
+    }
+
+    /// Puts a substitute in for this week only. `nil` gives the golfer their place back.
+    func setSubstitute(_ substitute: Player?, for playerID: String) {
+        guard isDirector, canChangeSubstitute(for: playerID) else { return }
+        if let substitute, !substitutes.contains(substitute) || golferReplaced(by: substitute.id) != nil { return }
+        substitutions[currentWeek.id, default: [:]][playerID] = substitute?.id
         save()
     }
 
@@ -366,6 +398,7 @@ final class LeagueStore {
             try JSONEncoder().encode(membership).write(to: membershipURL, options: .atomic)
             try JSONEncoder().encode(favoriteCourses).write(to: favoritesURL, options: .atomic)
             try JSONEncoder().encode(drafts).write(to: draftsURL, options: .atomic)
+            try JSONEncoder().encode(substitutions).write(to: substitutesURL, options: .atomic)
             try JSONEncoder().encode(requestAnswers).write(to: answersURL, options: .atomic)
             try JSONEncoder().encode(casualRounds).write(to: casualURL, options: .atomic)
             try JSONEncoder().encode(myCards).write(to: fileURL, options: .atomic)

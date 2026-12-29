@@ -22,9 +22,13 @@ const directorsOf = { 'Oakmont Valley League': ['p0', 'p18'] };
 /** On the golfer list, but hasn't connected in the app yet. */
 export const notConnected = ['p7'];
 export const joinRequests = [
-  { id: 'nina', name: 'Nina Patel', handicap: 14.2, message: 'I can play every week.' },
+  { id: 'nina', name: 'Nina Patel', handicap: 14.2, message: 'I can play every week.', tees: 'womens' },
   { id: 'greg', name: 'Greg Holt', handicap: 21.6, message: 'I played here two summers ago.' },
 ];
+/** In the league without a team. They fill in when someone can't play. Join requests can be added to them. */
+const regularSubstitutes = [person('p19', 'Dana Cole', 'womens'), person('p20', 'Ray Simmons')];
+const possibleSubstitutes = [...regularSubstitutes, ...joinRequests.map(r => person(r.id, r.name, r.tees))];
+const substituteIndexes = { p19: 10.5, p20: 17.0, ...Object.fromEntries(joinRequests.map(r => [r.id, r.handicap])) };
 export const teams = ROSTER.map(([name], i) => ({ id: `t${i}`, name, playerIDs: [`p${i * 2}`, `p${i * 2 + 1}`] }));
 
 const PARS = [4, 5, 4, 3, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4];
@@ -52,7 +56,7 @@ const week = (number, pairs, extra = {}) => ({
   matchups: pairs.map(([h, a]) => ({ id: `w${number}-${h}-${a}`, home: teams[h], away: teams[a] })), ...extra,
 });
 /** Weeks 1 to 3 are finished. Week 4 is the one to score. */
-export const weeks = [
+export const regularWeeks = [
   week(1, [[0, 1], [2, 3], [4, 5], [6, 7]]), week(2, [[0, 2], [1, 3], [4, 6], [5, 7]]),
   week(3, [[0, 3], [1, 2], [4, 7], [5, 6]]), week(4, [[0, 4], [1, 5], [2, 6], [3, 7]]),
 ];
@@ -65,7 +69,7 @@ const tournament = {
   id: 'classic', name: 'Sandbagger Classic', kind: 'tournament', date: day(0, 17, 30), course, holeCount: 18, matchups: [],
   playerIDs: [...leaguePlayers.map(p => p.id).filter(id => id !== 'p2' && id !== 'p7'), 'p16'],
 };
-const events = [...weeks, tournament];
+const events = [...regularWeeks, tournament];
 
 export const profiles = [
   ['leagueAndTournament', 'p0', 'Plays in a league and directs it, with a tournament coming up'],
@@ -150,6 +154,13 @@ export const pairings = m => m.home.playerIDs.map((home, i) => ({ home, away: m.
 export const inMatch = m => [...m.home.playerIDs, ...m.away.playerIDs];
 export const isOpenForScoring = event => day(0, 0) >= new Date(event.date.getFullYear(), event.date.getMonth(), event.date.getDate());
 
+/** The same event with substitutes in the absent golfers' places, by player ID. */
+function substituting(event, substitutes = {}) {
+  if (!Object.keys(substitutes).length) return event;
+  const swap = ids => ids.map(id => substitutes[id] ?? id), team = t => ({ ...t, playerIDs: swap(t.playerIDs) });
+  return { ...event, playerIDs: swap(event.playerIDs), matchups: event.matchups.map(m => ({ ...m, home: team(m.home), away: team(m.away) })) };
+}
+
 // MARK: Store
 
 /** Everything the screens show for one golfer. Scores are kept only in this browser. */
@@ -169,9 +180,13 @@ export class Store {
     this.drafts = {};
     /** The director's answers to people who asked to join: added or declined. */
     this.answers = {};
+    /** Who is filling in for whom: event, then the absent golfer, then the substitute. */
+    this.substitutions = {};
+    this.useSubstitutes();
     try {
       const saved = JSON.parse(storage?.getItem(this.key) ?? 'null');
-      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [], drafts: this.drafts = {}, answers: this.answers = {} } = saved);
+      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [], drafts: this.drafts = {}, answers: this.answers = {}, substitutions: this.substitutions = {} } = saved);
+      this.useSubstitutes();
     } catch {
       this.saveError = 'Your saved scores could not be opened.';
     }
@@ -179,18 +194,24 @@ export class Store {
 
   save() {
     try {
-      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested, drafts: this.drafts, answers: this.answers }));
+      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested, drafts: this.drafts, answers: this.answers, substitutions: this.substitutions }));
       this.saveError = null;
     } catch {
       this.saveError = 'Your scores could not be saved in this browser.';
     }
   }
+  /** The weeks as they are being played, with this week's substitutes in place. */
+  useSubstitutes() { this.weeks = regularWeeks.map(w => substituting(w, this.substitutions[w.id])); }
   erase() { try { this.storage?.removeItem(this.key); } catch { /* nothing was saved */ } }
 
-  player(id) { return id === 'me' && this.newGolfer ? this.newGolfer : [...everyone, director].find(p => p.id === id); }
+  player(id) { return id === 'me' && this.newGolfer ? this.newGolfer : [...everyone, director, ...possibleSubstitutes].find(p => p.id === id); }
   team(id) { return teams.find(t => t.playerIDs.includes(id)); }
   /** Their team, or their role when they don't play. */
-  place(id) { return this.team(id)?.name ?? (directorsOf[league.name].includes(id) ? 'League director' : 'Not in a league'); }
+  place(id) { return this.substitutes.some(p => p.id === id) ? 'Substitute' : this.team(id)?.name ?? (directorsOf[league.name].includes(id) ? 'League director' : 'Not in a league'); }
+  index(id) {
+    const seat = everyone.findIndex(p => p.id === id);
+    return seat < 0 ? substituteIndexes[id] : INDEXES[seat];
+  }
   handicap(id) {
     const seat = everyone.findIndex(p => p.id === id);
     return seat < 0 ? null : handicapRecord(seat);
@@ -209,7 +230,7 @@ export class Store {
   get isOnRoster() { return leaguePlayers.includes(this.me); }
   get isNew() { return !this.isInLeague && !this.myTournament; }
   get myTournament() { return tournament.playerIDs.includes(this.userID) ? tournament : null; }
-  get currentWeek() { return weeks[weeks.length - 1]; }
+  get currentWeek() { return this.weeks[this.weeks.length - 1]; }
   get players() {
     const entrants = this.myTournament?.playerIDs ?? [];
     return everyone.filter(p => entrants.includes(p.id) || (this.isInLeague && leaguePlayers.includes(p)));
@@ -222,10 +243,28 @@ export class Store {
 
   // Directing
   get waitingRequests() { return joinRequests.filter(r => !this.answers[r.id]); }
-  get addedGolfers() { return joinRequests.filter(r => this.answers[r.id] === 'added'); }
+  /** In the league with no team: the regular substitutes, and anyone the director let in. */
+  get substitutes() { return possibleSubstitutes.filter(p => regularSubstitutes.includes(p) || this.answers[p.id] === 'added'); }
+  /** The absent golfer someone is filling in for this week. */
+  golferReplaced(by) { return Object.entries(this.substitutions[this.currentWeek.id] ?? {}).find(([, id]) => id === by)?.[0] ?? null; }
+  substituteFor(id) { return this.substitutions[this.currentWeek.id]?.[id] ?? null; }
+  /** Once a golfer has a score this week, their place can't change hands. */
+  canChangeSubstitute(golfer) {
+    const e = this.currentWeek, id = this.substituteFor(golfer) ?? golfer;
+    return this.card(e, id).strokes.every(s => s == null) && !Object.values(this.drafts[e.id] ?? {}).some(d => d[id] != null);
+  }
+  /** Puts a substitute in for this week only. `null` gives the golfer their place back. */
+  setSubstitute(id, golfer) {
+    if (!this.isDirector || !this.canChangeSubstitute(golfer)) return;
+    if (id && (!this.substitutes.some(p => p.id === id) || this.golferReplaced(id))) return;
+    const now = this.substitutions[this.currentWeek.id] ??= {};
+    if (id) now[golfer] = id; else delete now[golfer];
+    this.useSubstitutes();
+    this.save();
+  }
   /** `null` takes an answer back. */
   answer(id, answer) {
-    if (!this.isDirector) return;
+    if (!this.isDirector || this.golferReplaced(id)) return;
     if (answer) this.answers[id] = answer; else delete this.answers[id];
     this.save();
   }
@@ -243,7 +282,7 @@ export class Store {
     return this.upcoming.filter(e => !this.card(e, this.userID).submittedAt).sort((a, b) => a.date - b.date)[0] ?? null;
   }
   get lastRound() {
-    const played = [...(this.playsInLeague ? weeks : []), ...(this.myTournament ? [this.myTournament] : [])]
+    const played = [...(this.playsInLeague ? this.weeks : []), ...(this.myTournament ? [this.myTournament] : [])]
       .map(e => this.card(e, this.userID)).filter(c => c.submittedAt)
       .map(c => ({ score: sum(c.strokes), date: new Date(c.submittedAt) }));
     return [...played, ...(this.handicap(this.userID)?.recentRounds ?? [])]
@@ -275,7 +314,8 @@ export class Store {
   // Scorecards
   card(event, id) {
     const key = `${event.id}/${id}`;
-    const isOpen = event.id === 'week4' ? id === 'p11' || !!this.matchup(event) && inMatch(this.matchup(event)).includes(id)
+    const own = regularWeeks.at(-1).matchups.find(m => inMatch(m).includes(this.userID));
+    const isOpen = event.id === 'week4' ? id === 'p11' || !!own && inMatch(own).includes(id)
       : event.id === 'classic' && id === this.userID;
     return this.cards[key] ?? (isOpen ? null : finishedCards[key])
       ?? { strokes: Array(event.holeCount).fill(null), submittedAt: null };
@@ -316,7 +356,7 @@ export class Store {
   // Results
   leaderboard(event, ranking = 'net') {
     const rows = event.playerIDs.map(id => ({ id, card: this.card(event, id) })).filter(r => r.card.submittedAt).map(({ id, card }) => {
-      const gross = sum(card.strokes), handicap = courseHandicap(INDEXES[everyone.findIndex(p => p.id === id)], event);
+      const gross = sum(card.strokes), handicap = courseHandicap(this.index(id), event);
       return { id, gross, handicap, net: gross - handicap };
     });
     // Same order as the app, which compares IDs as text when scores are equal.
@@ -329,7 +369,7 @@ export class Store {
   strokesReceived(event, id) {
     const other = this.opponent(event, id);
     if (!other) return Array(event.holeCount).fill(0);
-    return strokesFor(courseHandicap(this.handicap(id).index, event), courseHandicap(this.handicap(other).index, event), holesOf(event));
+    return strokesFor(courseHandicap(this.index(id), event), courseHandicap(this.index(other), event), holesOf(event));
   }
   /** How this golfer did on each hole: won, lost, tied, played (nothing to compare yet) or notPlayed. */
   outcomes(event, id) {
@@ -375,11 +415,11 @@ export class Store {
   }
   get standings() {
     const table = teams.map(team => ({ team, points: 0, wins: 0, losses: 0, ties: 0 }));
-    for (const event of weeks) for (const m of event.matchups) {
+    for (const event of this.weeks) for (const m of event.matchups) {
       const r = this.result(event, m);
       if (!r) continue;
       for (const [team, ours, theirs] of [[m.home, r.homePoints, r.awayPoints], [m.away, r.awayPoints, r.homePoints]]) {
-        const row = table.find(t => t.team === team);
+        const row = table.find(t => t.team.id === team.id);
         row.points += ours;
         row[ours > theirs ? 'wins' : ours < theirs ? 'losses' : 'ties'] += 1;
       }

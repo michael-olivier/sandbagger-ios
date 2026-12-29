@@ -22,6 +22,9 @@ struct LeagueView: View {
                 if store.isInLeague {
                     Text(store.league.name).font(.title3)
                     if let match = store.myWeek, store.status(of: match) != .done { thisWeek(match) }
+                    if store.playsInLeague, let substitute = store.substitute(for: store.currentUserID) {
+                        Label("\(substitute.name) is playing for you this week", systemImage: "info.circle.fill").font(.headline).card()
+                    }
                     if store.isDirector {
                         NavigationLink("Manage League", value: LeaguePage.manage).buttonStyle(BigButtonStyle(isPrimary: false))
                     }
@@ -46,6 +49,8 @@ struct LeagueView: View {
                 case .golfers: GolferListView()
                 case .requests: JoinRequestsView()
                 case .scores: MissingScoresView()
+                case .substitutes: SubstitutesView()
+                case .pickSubstitute(let golfer): PickSubstituteView(golfer: golfer)
                 case .player(let player): PlayerDetailView(player: player)
                 }
             }

@@ -34,6 +34,7 @@ struct RulesList: View {
         "Whoever wins more holes wins the match and 1 point.",
         "The team that wins more holes in all, adding both golfers together, gets 1 more point.",
         "If either one is tied, each side gets half a point.",
+        "If a golfer can't play, the league director can name a substitute, who uses their own handicap. The points still go to the team.",
     ])
     private static let handicapStrokes = Topic(title: "How handicap strokes work", lines: [
         "The golfer with the higher handicap gets strokes from their opponent.",

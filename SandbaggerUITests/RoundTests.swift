@@ -242,7 +242,10 @@ final class RoundTests: XCTestCase {
         // Leave a round half finished, to check that nobody else sees it.
         classic.tap()
         app.buttons["Start Round, Sandbagger Classic"].tap()
+        XCTAssertTrue(app.buttons["Go to Hole 2"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7) // a tap is lost while the screen is still sliding in
         app.buttons["Go to Hole 2"].tap()
+        XCTAssertTrue(app.buttons["Go to Hole 3"].waitForExistence(timeout: 5))
         finishLater(app, "Close")
         let resume = app.buttons["Resume at Hole 2, Sandbagger Classic"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
@@ -349,8 +352,8 @@ final class RoundTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         XCTAssertTrue(app.buttons["Join Requests, 1 waiting for your answer"].waitForExistence(timeout: 5))
-        app.buttons["Golfers, 17 in the league"].tap()
-        XCTAssertTrue(app.staticTexts["No team yet"].waitForExistence(timeout: 5))
+        app.buttons["Golfers, 19 in the league"].tap()
+        XCTAssertTrue(app.staticTexts["Aces"].waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
         capture(app, "manage-golfers")
         row(app, "Michael Olivier").tap()
@@ -359,6 +362,67 @@ final class RoundTests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(app.buttons["Pat Morgan, League director"].waitForExistence(timeout: 5))
         capture(app, "settings-director")
+    }
+
+    @MainActor func testNamingASubstitute() {
+        let app = launch("-skipSplash")
+        app.tabBars.buttons["League"].tap()
+        app.buttons["Manage League"].tap()
+        app.buttons["Substitutes, None this week"].tap()
+        XCTAssertTrue(row(app, "Sarah Chen").waitForExistence(timeout: 5))
+        XCTAssertFalse(row(app, "Tom Bradley").exists) // already has scores
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "substitutes")
+        row(app, "Sarah Chen").tap()
+        XCTAssertTrue(row(app, "Dana Cole").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "substitute-pick")
+        row(app, "Dana Cole").tap()
+        XCTAssertTrue(app.buttons["Put Sarah Back In"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "substitute-in")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Substitutes, 1 filling in this week"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Start Round, Week 4"].tap()
+        XCTAssertTrue(app.staticTexts["Michael, Dana, Carlos, and Megan"].waitForExistence(timeout: 5))
+        app.buttons["My Whole Group"].tap()
+        XCTAssertTrue(app.buttons["One more stroke for Dana Cole"].waitForExistence(timeout: 5))
+        app.buttons["Go to Hole 2"].tap()
+        capture(app, "substitute-scoring")
+        app.buttons["View Scorecard"].tap()
+        XCTAssertTrue(app.staticTexts["Aces vs. Fairway Finders"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "substitute-scorecard")
+        app.buttons["Close"].tap()
+        finishLater(app, "Back")
+
+        // The place can't change hands once there are scores.
+        app.buttons["Manage League"].tap()
+        app.buttons["Substitutes, 1 filling in this week"].tap()
+        XCTAssertTrue(app.staticTexts["Tap a golfer who can't play this week."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Put Sarah Back In"].exists)
+    }
+
+    @MainActor func testLargeTextKeepsSubstitutesUsable() {
+        let app = launch("-skipSplash", "-demoProfile", "director", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        app.buttons["Manage League"].tap()
+        let open = app.buttons["Substitutes, None this week"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !open.isHittable { app.swipeUp() }
+        open.tap()
+        XCTAssertTrue(row(app, "Kelly Watts").waitForExistence(timeout: 5))
+        for _ in 0..<3 where !row(app, "Kelly Watts").isHittable { app.swipeUp() }
+        row(app, "Kelly Watts").tap()
+        XCTAssertTrue(row(app, "Dana Cole").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-substitute-pick")
+        for _ in 0..<3 where !row(app, "Dana Cole").isHittable { app.swipeUp() }
+        row(app, "Dana Cole").tap()
+        XCTAssertTrue(app.buttons["Put Kelly Back In"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-substitute-in")
     }
 
     /// Michael plays and directs, so the League tab has both.
