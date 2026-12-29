@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Everything about the league in one place: results, standings and rules.
 struct LeagueView: View {
-    /// The match being scored, on top of the league page.
-    @Binding var scoring: [Event]
+    /// What is open on top of the league page, such as the match being scored.
+    @Binding var pages: [LeaguePage]
+    let onScore: (Event) -> Void
     let onFinishScoring: () -> Void
 
     private enum Section { case results, standings, rules }
@@ -16,10 +17,14 @@ struct LeagueView: View {
     private var weekIndex: Int { week ?? store.weeks.count - 1 }
 
     var body: some View {
-        NavigationStack(path: $scoring) {
+        NavigationStack(path: $pages) {
             Page {
                 if store.isInLeague {
                     Text(store.league.name).font(.title3)
+                    if let match = store.myWeek, store.status(of: match) != .done { thisWeek(match) }
+                    if store.isDirector {
+                        NavigationLink("Manage League", value: LeaguePage.manage).buttonStyle(BigButtonStyle(isPrimary: false))
+                    }
                     ChoicePicker(
                         options: [(.results, "Results"), (.standings, "Standings"), (.rules, "Rules")],
                         selection: $section, columns: 3)
@@ -34,10 +39,31 @@ struct LeagueView: View {
                 }
             }
             .navigationTitle("League")
-            .navigationDestination(for: Event.self) { event in
-                LeagueScoringView(event: event, store: store, onExit: onFinishScoring)
+            .navigationDestination(for: LeaguePage.self) { page in
+                switch page {
+                case .scoring(let event): LeagueScoringView(event: event, store: store, onExit: onFinishScoring)
+                case .manage: ManageLeagueView()
+                case .golfers: GolferListView()
+                case .requests: JoinRequestsView()
+                case .scores: MissingScoresView()
+                case .player(let player): PlayerDetailView(player: player)
+                }
             }
         }
+    }
+
+    /// This golfer's own match, until every score is in.
+    private func thisWeek(_ match: Event) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Your match this week").font(.headline).foregroundStyle(.softText)
+                Text(store.title(of: match)).font(.title2.bold())
+                Text("\(match.date.formatted(.dateTime.hour().minute())) \u{2022} \(match.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.body)
+            }
+            .accessibilityElement(children: .combine)
+            EventAction(event: match) { onScore(match) }
+        }
+        .card()
     }
 
     // MARK: Week

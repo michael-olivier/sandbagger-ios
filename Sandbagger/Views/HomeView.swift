@@ -3,6 +3,7 @@ import SwiftUI
 /// Says hello, shows how the golfer is doing, and leads to what they play next.
 struct HomeView: View {
     let onScoreLeague: (Event) -> Void
+    let onManage: () -> Void
 
     @Environment(LeagueStore.self) private var store
     @Environment(DemoSession.self) private var session
@@ -29,6 +30,7 @@ struct HomeView: View {
                     ForEach(events.dropFirst().prefix(3)) { EventRow(event: $0) }
                 }
                 if store.isNew { JoinLeagueCards() }
+                if store.isDirector, !store.playsInLeague { directorCard }
                 if Features.casualPlay, store.unfinishedCasualRound == nil { casualCard }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -65,6 +67,16 @@ struct HomeView: View {
             .buttonStyle(.plain)
         }
         .padding(.bottom, -8)
+    }
+
+    /// Directors who also play get to this from the League tab.
+    private var directorCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("You direct this league").font(.headline).foregroundStyle(.softText)
+            Text(store.league.name).font(.title2.bold())
+            Button("Manage League", action: onManage).buttonStyle(BigButtonStyle())
+        }
+        .card()
     }
 
     private var casualCard: some View {

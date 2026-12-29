@@ -46,6 +46,32 @@ for (const c of cases) {
   });
 }
 
+test('stopping keeps an unsaved hole unsaved, and deleting clears the round', () => {
+  const storage = memory(), store = new Store('leagueAndTournament', { storage });
+  store.saveHole(tournament, 0, { p0: 4 });
+  store.pause(tournament, ['p0'], { 0: { p0: 6 }, 1: { p0: 7 } });
+  const again = new Store('leagueAndTournament', { storage });
+  assert.deepEqual(again.card(tournament, 'p0').strokes.slice(0, 2), [6, null]);
+  assert.deepEqual(again.drafts.classic, { 1: { p0: 7 } });
+  assert.deepEqual(again.status(tournament), { is: 'underway', playerIDs: ['p0'], nextHole: 2 });
+  again.deleteScores(tournament, ['p0']);
+  assert.equal(again.status(tournament).is, 'ready');
+});
+
+test('one person can play and direct', () => {
+  assert.deepEqual(michael.roles(), ['player', 'director']);
+  assert.deepEqual(michael.roles('Lakewood Nine and Dine'), []);
+  assert.deepEqual(new Store('leagueOnly').roles(), ['player']);
+  const storage = memory(), pat = new Store('director', { storage });
+  assert.deepEqual(pat.roles(), ['director']);
+  assert.deepEqual(pat.owing(pat.currentWeek), ['p11']);
+  pat.answer('nina', 'added');
+  assert.deepEqual(new Store('director', { storage }).addedGolfers.map(g => g.id), ['nina']);
+  const tom = new Store('leagueOnly');
+  tom.answer('nina', 'added');
+  assert.deepEqual(tom.answers, {});
+});
+
 test('submitted cards are locked, and unfinished ones cannot be submitted', () => {
   const store = new Store('tournamentOnly');
   store.saveHole(tournament, 0, { p16: 5 });

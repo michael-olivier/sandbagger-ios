@@ -45,8 +45,10 @@ struct RootView: View {
     /// The page Search was opened from, and a picture of it to keep showing behind the search field.
     @State private var previous = Section.home
     @State private var pagePicture: UIImage?
-    /// The league match being scored in the League tab. It stays open while looking at other tabs.
-    @State private var scoring: [Event] = []
+    /// What is open in the League tab. A match being scored stays open while looking at other tabs.
+    @State private var leaguePages: [LeaguePage] = []
+    /// Where to go back to when scoring stops.
+    @State private var scoredFrom = Section.home
 
     private var selection: Binding<Section> {
         Binding { section } set: { tapped in
@@ -63,7 +65,9 @@ struct RootView: View {
         TabView(selection: selection) {
             Tab("Home", image: "TabIcons/home", value: .home) {
                 HomeView { event in
-                    if scoring != [event] { scoring = [event] }
+                    score(event, from: .home)
+                } onManage: {
+                    leaguePages = [.manage]
                     section = .league
                 }
             }
@@ -71,10 +75,11 @@ struct RootView: View {
                 Tab("Play", systemImage: "figure.golf", value: .play) { PlayView() }
             }
             Tab("League", image: "TabIcons/league", value: .league) {
-                LeagueView(scoring: $scoring) {
-                    // Back to where the round was started from.
-                    section = .home
-                    scoring = []
+                LeagueView(pages: $leaguePages) { event in
+                    score(event, from: .league)
+                } onFinishScoring: {
+                    section = scoredFrom
+                    leaguePages = []
                 }
             }
             Tab("Tournaments", image: "TabIcons/tournaments", value: .tournaments) { TournamentsView() }
@@ -88,6 +93,12 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    private func score(_ event: Event, from origin: Section) {
+        scoredFrom = origin
+        if leaguePages != [.scoring(event)] { leaguePages = [.scoring(event)] }
+        section = .league
     }
 }
 

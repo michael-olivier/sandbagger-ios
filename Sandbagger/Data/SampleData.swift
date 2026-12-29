@@ -49,6 +49,20 @@ enum SampleData {
     ]
     static let everyone = players + outsiders
 
+    /// Runs the league but doesn't play, so there is no team, handicap or scorecard. Not part of `everyone`.
+    static let director = Player(id: "p18", name: "Pat Morgan", ghinNumber: "")
+
+    /// Who runs which league, by player ID and then league ID. Playing in a league comes from its golfer list.
+    static let directorsOf: [String: Set<String>] = [league.id: ["p0", "p18"]]
+
+    /// On the golfer list, but hasn't connected in the app yet.
+    static let notConnected: Set<String> = ["p7"]
+
+    static let joinRequests = [
+        JoinRequest(id: "nina", name: "Nina Patel", handicap: 14.2, message: "I can play every week."),
+        JoinRequest(id: "greg", name: "Greg Holt", handicap: 21.6, message: "I played here two summers ago."),
+    ]
+
     static let teams: [Team] = roster.enumerated().map {
         Team(id: "t\($0.offset)", name: $0.element.team,
              playerIDs: ["p\($0.offset * 2)", "p\($0.offset * 2 + 1)"])

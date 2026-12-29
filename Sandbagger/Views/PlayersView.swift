@@ -54,7 +54,7 @@ struct PlayerDetailView: View {
     var body: some View {
         Page {
             if let record = store.handicaps[player.id] {
-                Text(store.team(for: player.id)?.name ?? "Not in a league").font(.title3)
+                Text(store.place(of: player.id)).font(.title3)
                 VStack(alignment: .leading, spacing: 12) {
                     fact("Handicap", record.index.formatted(.number.precision(.fractionLength(1))))
                     Divider()

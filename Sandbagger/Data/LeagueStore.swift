@@ -21,11 +21,17 @@ final class LeagueStore {
     private var casualRounds: [CasualRound] = []
     private(set) var membership = LeagueMembership()
     private(set) var favoriteCourses: Set<String> = []
+    /// Scores changed on a hole but not saved when the golfer stopped, by event ID and then hole.
+    private var drafts: [String: [Int: [String: Int]]] = [:]
+    /// The director's answers to people who asked to join, by request ID.
+    private(set) var requestAnswers: [String: JoinRequest.Answer] = [:]
     private let fileURL: URL
     private var casualURL: URL { fileURL.deletingLastPathComponent().appending(path: "casual-rounds.json") }
     private var favoritesURL: URL { fileURL.deletingLastPathComponent().appending(path: "favorite-courses.json") }
 
     private var membershipURL: URL { fileURL.deletingLastPathComponent().appending(path: "league.json") }
+    private var draftsURL: URL { fileURL.deletingLastPathComponent().appending(path: "unsaved-holes.json") }
+    private var answersURL: URL { fileURL.deletingLastPathComponent().appending(path: "join-requests.json") }
 
     init(
         profile: DemoProfile = .leagueAndTournament,
@@ -50,6 +56,12 @@ final class LeagueStore {
             if FileManager.default.fileExists(atPath: membershipURL.path) {
                 membership = try JSONDecoder().decode(LeagueMembership.self, from: Data(contentsOf: membershipURL))
             }
+            if FileManager.default.fileExists(atPath: draftsURL.path) {
+                drafts = try JSONDecoder().decode([String: [Int: [String: Int]]].self, from: Data(contentsOf: draftsURL))
+            }
+            if FileManager.default.fileExists(atPath: answersURL.path) {
+                requestAnswers = try JSONDecoder().decode([String: JoinRequest.Answer].self, from: Data(contentsOf: answersURL))
+            }
         } catch {
             saveError = "Your saved scores could not be opened."
         }
@@ -60,17 +72,32 @@ final class LeagueStore {
 
     func player(_ id: String) -> Player {
         if let newGolfer, newGolfer.id == id { return newGolfer }
-        return (SampleData.everyone + casualRounds.flatMap(\.players)).first { $0.id == id }!
+        return (SampleData.everyone + [SampleData.director] + casualRounds.flatMap(\.players)).first { $0.id == id }!
     }
     func team(for playerID: String) -> Team? { teams.first { $0.playerIDs.contains(playerID) } }
+
+    /// Their team, or their role when they don't play.
+    func place(of playerID: String) -> String {
+        team(for: playerID)?.name ?? (SampleData.directorsOf[league.id]?.contains(playerID) == true ? "League director" : "Not in a league")
+    }
 
     var me: Player { player(currentUserID) }
 
     // MARK: Belonging
 
-    var isInLeague: Bool { profile.startsInLeague || membership.isConnected }
-    /// This week's league match, only for golfers in the league.
-    var myWeek: Event? { isInLeague ? currentWeek : nil }
+    /// What this person does in a league. Each role belongs to one league.
+    func roles(in league: League) -> Set<LeagueRole> {
+        var roles: Set<LeagueRole> = []
+        if league.id == self.league.id, profile.startsInLeague || membership.isConnected { roles.insert(.player) }
+        if SampleData.directorsOf[league.id]?.contains(currentUserID) == true { roles.insert(.director) }
+        return roles
+    }
+    /// In the league in any role.
+    var isInLeague: Bool { !roles(in: league).isEmpty }
+    var playsInLeague: Bool { roles(in: league).contains(.player) }
+    var isDirector: Bool { roles(in: league).contains(.director) }
+    /// This week's league match, only for golfers who play in the league.
+    var myWeek: Event? { playsInLeague ? currentWeek : nil }
     /// Nothing to play yet: brand new, or still looking for a league.
     var isNew: Bool { !isInLeague && myTournament == nil }
     var requestedLeagues: [League] { SampleData.localLeagues.filter { membership.requestedLeagueIDs.contains($0.id) } }
@@ -98,7 +125,7 @@ final class LeagueStore {
     }
 
     func deleteSavedData() {
-        for url in [fileURL, casualURL, favoritesURL, membershipURL] { try? FileManager.default.removeItem(at: url) }
+        for url in [fileURL, casualURL, favoritesURL, membershipURL, draftsURL, answersURL] { try? FileManager.default.removeItem(at: url) }
     }
 
     /// The tournament, only when this golfer is entered in it.
@@ -109,7 +136,7 @@ final class LeagueStore {
     /// Everything left to play: a round already underway first, then the nearest date.
     var upcoming: [Event] {
         let casual = Features.casualPlay ? unfinishedCasualRound : nil
-        let all = [casual, myWeek, myTournament].compactMap { $0 } + (isInLeague ? SampleData.comingWeeks : [])
+        let all = [casual, myWeek, myTournament].compactMap { $0 } + (playsInLeague ? SampleData.comingWeeks : [])
         let open = all.filter { status(of: $0) != .done }.sorted { $0.date < $1.date }
         func isUnderway(_ event: Event) -> Bool {
             if case .underway = status(of: event) { true } else { false }
@@ -124,7 +151,7 @@ final class LeagueStore {
 
     /// This golfer's newest finished round, from the app or their handicap record.
     var lastRound: (score: Int, date: Date)? {
-        let events = (isInLeague ? weeks : []) + [myTournament].compactMap { $0 } + finishedCasualRounds
+        let events = (playsInLeague ? weeks : []) + [myTournament].compactMap { $0 } + finishedCasualRounds
         let played = events.compactMap { event -> (score: Int, date: Date)? in
             let card = card(event: event, playerID: currentUserID)
             guard let date = card.submittedAt, let gross = card.gross else { return nil }
@@ -143,12 +170,33 @@ final class LeagueStore {
         }
         let open = group.map { card(event: event, playerID: $0) }.filter { !$0.isSubmitted }
         if open.isEmpty { return .done }
-        let started = event.kind == .casual ? open : open.filter { $0.strokes.contains { $0 != nil } }
+        let started = event.kind == .casual ? open : open.filter { card in
+            card.strokes.contains { $0 != nil } || drafts[event.id]?.values.contains { $0[card.playerID] != nil } == true
+        }
         if started.isEmpty { return .ready(playerIDs: open.map(\.playerID)) }
         let next = event.holes.indices.first { hole in started.contains { $0.strokes[hole] == nil } }
         return .underway(
             ScoringSession(event: event, playerIDs: started.map(\.playerID)),
             nextHole: next.map { event.holes[$0].number })
+    }
+
+    // MARK: Directing
+
+    /// People still waiting for the director's answer.
+    var waitingRequests: [JoinRequest] { SampleData.joinRequests.filter { requestAnswers[$0.id] == nil } }
+    /// People the director let in, who have no team yet.
+    var addedGolfers: [JoinRequest] { SampleData.joinRequests.filter { requestAnswers[$0.id] == .added } }
+
+    /// `nil` takes an answer back.
+    func answer(_ request: JoinRequest, _ answer: JoinRequest.Answer?) {
+        guard isDirector else { return }
+        requestAnswers[request.id] = answer
+        save()
+    }
+
+    /// Golfers whose scores are not in yet.
+    func owing(_ event: Event) -> [String] {
+        event.playerIDs.filter { !card(event: event, playerID: $0).isSubmitted }
     }
 
     // MARK: Courses
@@ -209,6 +257,25 @@ final class LeagueStore {
             card.strokes[hole] = value
             myCards[key(event.id, playerID)] = card
         }
+        drafts[event.id]?[hole] = nil
+        save()
+    }
+
+    /// Scores left unsaved the last time this round was stopped, by hole.
+    func drafts(for event: Event) -> [Int: [String: Int]] { drafts[event.id] ?? [:] }
+
+    /// Keeps a round for later. A changed hole that hasn't been saved comes back as it was, still unsaved.
+    func pause(event: Event, playerIDs: [String], changes: [Int: [String: Int]]) {
+        let fixes = changes.filter { hole, _ in playerIDs.allSatisfy { card(event: event, playerID: $0).strokes[hole] != nil } }
+        drafts[event.id] = changes.filter { fixes[$0.key] == nil }
+        for (hole, strokes) in fixes { saveHole(hole, strokes: strokes, event: event) }
+        save()
+    }
+
+    /// Clears a round started by mistake. Submitted cards stay.
+    func deleteScores(event: Event, playerIDs: [String]) {
+        for id in playerIDs where !card(event: event, playerID: id).isSubmitted { myCards[key(event.id, id)] = nil }
+        drafts[event.id] = nil
         save()
     }
 
@@ -221,6 +288,7 @@ final class LeagueStore {
             card.submittedAt = .now
             myCards[key(event.id, card.playerID)] = card
         }
+        drafts[event.id] = nil
         save()
         return true
     }
@@ -297,6 +365,8 @@ final class LeagueStore {
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(membership).write(to: membershipURL, options: .atomic)
             try JSONEncoder().encode(favoriteCourses).write(to: favoritesURL, options: .atomic)
+            try JSONEncoder().encode(drafts).write(to: draftsURL, options: .atomic)
+            try JSONEncoder().encode(requestAnswers).write(to: answersURL, options: .atomic)
             try JSONEncoder().encode(casualRounds).write(to: casualURL, options: .atomic)
             try JSONEncoder().encode(myCards).write(to: fileURL, options: .atomic)
             saveError = nil

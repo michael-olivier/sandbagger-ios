@@ -53,11 +53,18 @@ final class RoundTests: XCTestCase {
 
         // Back returns to Home, and the match can be picked up again.
         app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Finish Later"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "stop")
+        app.buttons["Keep Scoring"].tap()
+        XCTAssertTrue(app.buttons["Finish Later"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Sarah Chen, 5 strokes"].exists)
+        finishLater(app, "Back")
         let resume = app.buttons["Resume at Hole 3, Week 4"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         resume.tap()
-        XCTAssertTrue(app.staticTexts["Sarah Chen, 4 strokes"].waitForExistence(timeout: 5))
-        app.buttons["One more stroke for Sarah Chen"].tap()
+        // The score changed on the hole on screen came back too.
+        XCTAssertTrue(app.staticTexts["Sarah Chen, 5 strokes"].waitForExistence(timeout: 5))
 
         for hole in 4...5 { app.buttons["Go to Hole \(hole)"].tap() }
         XCTAssertTrue(app.staticTexts["Carlos gets a stroke"].exists && app.staticTexts["Megan gets a stroke"].exists)
@@ -236,7 +243,7 @@ final class RoundTests: XCTestCase {
         classic.tap()
         app.buttons["Start Round, Sandbagger Classic"].tap()
         app.buttons["Go to Hole 2"].tap()
-        app.buttons["Close"].tap()
+        finishLater(app, "Close")
         let resume = app.buttons["Resume at Hole 2, Sandbagger Classic"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
@@ -267,6 +274,104 @@ final class RoundTests: XCTestCase {
         app.alerts.buttons["Start Over"].tap()
         XCTAssertTrue(classic.waitForExistence(timeout: 5))
         XCTAssertFalse(resume.exists)
+    }
+
+    /// Leaves a round that has scores, keeping them.
+    @MainActor private func finishLater(_ app: XCUIApplication, _ button: String) {
+        app.buttons[button].tap()
+        XCTAssertTrue(app.buttons["Finish Later"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7) // let the drawer finish opening
+        app.buttons["Finish Later"].tap()
+        XCTAssertTrue(app.buttons["Finish Later"].waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor func testStartingAndDeletingFromTheLeagueTab() {
+        let app = launch("-skipSplash", "-demoProfile", "leagueOnly")
+        app.tabBars.buttons["League"].tap()
+        let start = app.buttons["Start Round, Week 4"]
+        XCTAssertTrue(start.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["Manage League"].exists) // Tom only plays
+        capture(app, "league-start")
+        start.tap()
+        app.buttons["Only Me"].tap()
+
+        // Nothing entered yet, so there is nothing to ask about.
+        let next = app.buttons["Go to Hole 2"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["League"].isSelected)
+
+        start.tap()
+        app.buttons["Only Me"].tap()
+        next.tap()
+        finishLater(app, "Back")
+        let resume = app.buttons["Resume at Hole 2, Week 4"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["League"].isSelected)
+        resume.tap()
+        XCTAssertTrue(app.buttons["Back to Hole 1"].waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Delete These Scores"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["Delete These Scores"].tap()
+        XCTAssertTrue(app.alerts.buttons["Delete"].waitForExistence(timeout: 5))
+        capture(app, "stop-delete")
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testDirectingALeague() {
+        let app = launch("-skipSplash", "-demoProfile", "director")
+        let manage = app.buttons["Manage League"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Start Round, Week 4"].exists || app.buttons["See Local Leagues"].exists)
+        capture(app, "home-director")
+        manage.tap()
+        XCTAssertTrue(app.tabBars.buttons["League"].isSelected)
+        XCTAssertTrue(row(app, "Scores This Week").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "manage")
+        row(app, "Scores This Week").tap()
+        XCTAssertTrue(app.staticTexts["Kelly Watts, No scores yet"].waitForExistence(timeout: 5)
+            || app.otherElements["Kelly Watts, No scores yet"].exists)
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "manage-scores")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row(app, "Join Requests").tap()
+        app.buttons["Add to League, Nina Patel"].tap()
+        XCTAssertTrue(app.buttons["Undo, Nina Patel"].waitForExistence(timeout: 5))
+        app.buttons["Decline, Greg Holt"].tap()
+        XCTAssertTrue(app.buttons["Undo, Greg Holt"].waitForExistence(timeout: 5))
+        capture(app, "manage-requests")
+        app.buttons["Undo, Greg Holt"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.buttons["Join Requests, 1 waiting for your answer"].waitForExistence(timeout: 5))
+        app.buttons["Golfers, 17 in the league"].tap()
+        XCTAssertTrue(app.staticTexts["No team yet"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "manage-golfers")
+        row(app, "Michael Olivier").tap()
+        XCTAssertTrue(app.staticTexts["Recent rounds"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["Pat Morgan, League director"].waitForExistence(timeout: 5))
+        capture(app, "settings-director")
+    }
+
+    /// Michael plays and directs, so the League tab has both.
+    @MainActor func testPlayingAndDirecting() {
+        let app = launch("-skipSplash")
+        app.tabBars.buttons["League"].tap()
+        XCTAssertTrue(app.buttons["Manage League"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Start Round, Week 4"].exists)
+        capture(app, "league-both")
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Player and Director'")).firstMatch.waitForExistence(timeout: 5)
+            || app.otherElements.matching(NSPredicate(format: "label CONTAINS 'Player and Director'")).firstMatch.exists)
+        capture(app, "settings-both")
     }
 
     @MainActor func testUpcomingEvents() {
@@ -516,8 +621,25 @@ final class RoundTests: XCTestCase {
         capture(app, "large-scorecard")
         app.buttons["Close"].tap()
         app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Finish Later"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-stop")
+        for _ in 0..<3 where !app.buttons["Finish Later"].isHittable { app.swipeUp() }
+        app.buttons["Finish Later"].tap()
+        XCTAssertTrue(app.buttons["Finish Later"].waitForNonExistence(timeout: 5))
         app.tabBars.buttons["League"].tap()
         capture(app, "large-league")
+        let manage = app.buttons["Manage League"]
+        for _ in 0..<4 where !manage.isHittable { app.swipeUp() }
+        manage.tap()
+        XCTAssertTrue(row(app, "Join Requests").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-manage")
+        for _ in 0..<3 where !row(app, "Join Requests").isHittable { app.swipeUp() }
+        row(app, "Join Requests").tap()
+        XCTAssertTrue(app.buttons["Add to League, Nina Patel"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-requests")
         app.tabBars.buttons["Settings"].tap()
         capture(app, "large-settings")
         openSearch(app)

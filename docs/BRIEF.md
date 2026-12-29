@@ -26,7 +26,9 @@
 | Games with friends (Match Play, Wolf, Skins, Bingo Bango Bongo, Six-Six-Six) | Hidden for now. Can be chosen, limited by group size. Results are not worked out yet |
 | Sending scores to GHIN | Not started, will be faked first |
 | Tournament entry (director adds players, or a join code) | Not started, needs a backend |
-| Demo profiles (tap the greeting or avatar on Home): league and tournament, league only, just joined, tournament only, looking for a league | Built for showing the prototype. Turn off with `Features.demoProfiles` |
+| Demo profiles (tap the greeting or avatar on Home): league and tournament, league only, just joined, tournament only, looking for a league, directing a league | Built for showing the prototype. Turn off with `Features.demoProfiles` |
+| Stopping a round: keep scoring, finish later, or delete the scores | Built |
+| Directing a league: golfer list, join requests, missing scores. One person can both play and direct | Built with sample requests, nothing is sent |
 | Connecting to a league with a code from the director | Works with one sample code, nothing is sent |
 | Finding and asking to join local leagues | Made-up leagues, nothing is sent |
 | Log in and sign up (below the logo, each time the app starts) | Works with sample golfers and accounts kept on one phone, no server |

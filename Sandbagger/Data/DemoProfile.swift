@@ -3,7 +3,7 @@ import Observation
 
 /// Made-up golfers that show what Home looks like for different kinds of people.
 enum DemoProfile: String, CaseIterable, Identifiable, Sendable {
-    case leagueAndTournament, leagueOnly, justJoined, tournamentOnly, looking
+    case leagueAndTournament, leagueOnly, justJoined, tournamentOnly, looking, director
     /// Someone who used Sign Up. Not one of the made-up golfers.
     case signedUp
 
@@ -18,22 +18,24 @@ enum DemoProfile: String, CaseIterable, Identifiable, Sendable {
         case .justJoined: "p7"
         case .tournamentOnly: "p16"
         case .looking: "p17"
+        case .director: SampleData.director.id
         case .signedUp: "me"
         }
     }
 
     var summary: String {
         switch self {
-        case .leagueAndTournament: "In a league, with a tournament coming up"
+        case .leagueAndTournament: "Plays in a league and directs it, with a tournament coming up"
         case .leagueOnly: "In a league, no tournament"
         case .justJoined: "Just joined a league, first time in the app"
         case .tournamentOnly: "Plays one tournament a year"
         case .looking: "Looking for a league to join"
+        case .director: "Directs a league, but doesn't play in it"
         case .signedUp: "Just signed up"
         }
     }
 
-    /// Already connected to the league the first time the app opens.
+    /// Already playing in the league the first time the app opens.
     var startsInLeague: Bool { self == .leagueAndTournament || self == .leagueOnly }
 }
 
@@ -51,7 +53,7 @@ enum DemoLogin {
     }
 
     private static func username(_ profile: DemoProfile) -> String {
-        SampleData.everyone.first { $0.id == profile.playerID }?.firstName.lowercased() ?? ""
+        (SampleData.everyone + [SampleData.director]).first { $0.id == profile.playerID }?.firstName.lowercased() ?? ""
     }
 }
 

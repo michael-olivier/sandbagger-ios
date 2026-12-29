@@ -225,6 +225,9 @@ output { min-width: 32px; text-align: center; font-size: 2.25rem; font-weight: 7
 .grabber { position: absolute; top: 5px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #C4C2C5; }
 .sheet header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 60px; padding: 16px 16px 0; }
 .sheet header h1 { font-size: 1.0625rem; font-weight: 600; color: #000; } .sheet header > :last-child { justify-self: end; grid-column: 3; } .sheet header > :first-child { justify-self: start; }
+/* The Stop Scoring drawer is only as tall as it needs to be. */
+.sheet.stop { top: auto; max-height: calc(100% - var(--safe-top)); } .sheet.stop header { display: none; } .sheet.stop .content { padding-top: 24px; }
+.erase { text-align: center; min-height: 60px; width: 100%; color: #B41C1C; font-size: 1.25rem; font-weight: 700; }
 .sheet .content { padding-top: 14px; padding-bottom: calc(var(--safe-bottom) + 24px); }
 #code-form { display: contents; } .code { font-size: 1.75rem; font-weight: 700; text-transform: uppercase; } .code::placeholder { text-transform: none; } #code-problem:empty { display: none; }
 .connected { display: flex; align-items: center; gap: 10px; }

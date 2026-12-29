@@ -19,6 +19,9 @@ struct ScoreEntryView: View {
     @State private var isShowingRules = false
     @State private var isDeleting = false
     @State private var isShowingScorecard = false
+    @State private var isStopping = false
+    /// Runs once the Stop Scoring drawer has closed.
+    @State private var afterStopping: (() -> Void)?
     @State private var hasOpened = false
 
     private var event: Event { session.event }
@@ -50,7 +53,7 @@ struct ScoreEntryView: View {
             if isLeague {
                 Group { if isReviewing { review } else { leagueEntry } }
                     .safeAreaInset(edge: .top, spacing: 0) {
-                        LeagueScoringHeader(title: store.league.name, format: event.format) { close() } onRules: { isShowingRules = true }
+                        LeagueScoringHeader(title: store.league.name, format: event.format) { stop() } onRules: { isShowingRules = true }
                     }
                     .toolbar(.hidden, for: .navigationBar)
             } else {
@@ -62,7 +65,7 @@ struct ScoreEntryView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button("Close") { close() }.font(.headline)
+                            Button("Close") { stop() }.font(.headline)
                         }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("Rules") { isShowingRules = true }.font(.headline)
@@ -72,15 +75,49 @@ struct ScoreEntryView: View {
             }
         }
         .sheet(isPresented: $isShowingRules) { RulesSheet(event: event) }
+        .sheet(isPresented: $isStopping) {
+            afterStopping?()
+            afterStopping = nil
+        } content: {
+            StopScoringView {
+                store.pause(event: event, playerIDs: session.playerIDs, changes: changes)
+                // Stay if the phone couldn't save, so the error shows and nothing is lost.
+                if store.saveError == nil { afterStopping = close }
+                isStopping = false
+            } onDelete: {
+                store.deleteScores(event: event, playerIDs: session.playerIDs)
+                afterStopping = close
+                isStopping = false
+            }
+        }
         .sheet(isPresented: $isShowingScorecard) { LeagueScorecard(event: event, playerID: session.playerIDs[0]) }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             // Coming back from another tab must not reset the hole being scored.
             guard !hasOpened else { return }
             hasOpened = true
+            if event.kind != .casual { drafts = store.drafts(for: event) }
             if let next = unsavedHoles.first { show(next) } else { isReviewing = true }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    /// What saving a hole now would start from: its saved scores, or par.
+    private func startingStrokes(_ index: Int) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: cards.map { ($0.playerID, $0.strokes[index] ?? par($0.playerID, at: index)) })
+    }
+
+    /// Every hole changed since it was last saved, the one on screen included.
+    private var changes: [Int: [String: Int]] {
+        var all = drafts
+        if !isReviewing { all[hole] = strokes }
+        return all.filter { $0.value != startingStrokes($0.key) }
+    }
+
+    /// Asks before leaving a round, unless there is nothing to keep.
+    private func stop() {
+        let hasScores = cards.contains { $0.strokes.contains { $0 != nil } } || !changes.isEmpty
+        if event.kind != .casual, hasScores, !cards.allSatisfy(\.isSubmitted) { isStopping = true } else { close() }
     }
 
     private func close() {
@@ -205,9 +242,7 @@ struct ScoreEntryView: View {
 
     private func show(_ index: Int) {
         hole = index
-        strokes = Dictionary(uniqueKeysWithValues: cards.map {
-            ($0.playerID, drafts[index]?[$0.playerID] ?? $0.strokes[index] ?? par($0.playerID, at: index))
-        })
+        strokes = startingStrokes(index).merging(drafts[index] ?? [:]) { _, draft in draft }
         isReviewing = false
     }
 
@@ -340,5 +375,36 @@ struct StrokeRow: View {
         .buttonStyle(.plain)
         .disabled(!Scoring.strokeRange.contains(strokes + amount))
         .accessibilityLabel(label)
+    }
+}
+
+/// What to do with the scores when a golfer leaves a round before submitting it.
+private struct StopScoringView: View {
+    let onFinishLater: () -> Void
+    let onDelete: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var isConfirming = false
+
+    var body: some View {
+        Page {
+            Text("Stop scoring?").font(.largeTitle.bold()).padding(.top, 16)
+            Text("Finish later keeps every score. You can pick up at the same hole.").font(.title3)
+            Button("Keep Scoring") { dismiss() }.buttonStyle(BigButtonStyle())
+            Button("Finish Later", action: onFinishLater).buttonStyle(BigButtonStyle(isPrimary: false))
+            Button("Delete These Scores", role: .destructive) { isConfirming = true }
+                .font(.title3.bold())
+                .foregroundStyle(Color.deleteRed)
+                .frame(maxWidth: .infinity, minHeight: 60)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .alert("Delete these scores?", isPresented: $isConfirming) {
+            Button("Delete", role: .destructive, action: onDelete)
+            Button("Keep Them", role: .cancel) {}
+        } message: {
+            Text("Every score entered for this round will be erased. It cannot be undone.")
+        }
     }
 }

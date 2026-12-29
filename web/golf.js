@@ -15,6 +15,16 @@ const person = (id, name, tees = 'mens') => ({ id, name, tees, firstName: name.s
 /** The A player is first on each team and plays men's par. The B player plays women's. */
 const leaguePlayers = ROSTER.flatMap(([, a, b], i) => [person(`p${i * 2}`, a), person(`p${i * 2 + 1}`, b, 'womens')]);
 const everyone = [...leaguePlayers, person('p16', 'Walt Hayes'), person('p17', 'Jordan Ellis')];
+/** Runs the league but doesn't play, so there is no team, handicap or scorecard. */
+const director = person('p18', 'Pat Morgan');
+/** Who runs which league. Playing in a league comes from its golfer list. */
+const directorsOf = { 'Oakmont Valley League': ['p0', 'p18'] };
+/** On the golfer list, but hasn't connected in the app yet. */
+export const notConnected = ['p7'];
+export const joinRequests = [
+  { id: 'nina', name: 'Nina Patel', handicap: 14.2, message: 'I can play every week.' },
+  { id: 'greg', name: 'Greg Holt', handicap: 21.6, message: 'I played here two summers ago.' },
+];
 export const teams = ROSTER.map(([name], i) => ({ id: `t${i}`, name, playerIDs: [`p${i * 2}`, `p${i * 2 + 1}`] }));
 
 const PARS = [4, 5, 4, 3, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4];
@@ -58,12 +68,13 @@ const tournament = {
 const events = [...weeks, tournament];
 
 export const profiles = [
-  ['leagueAndTournament', 'p0', 'In a league, with a tournament coming up'],
+  ['leagueAndTournament', 'p0', 'Plays in a league and directs it, with a tournament coming up'],
   ['leagueOnly', 'p2', 'In a league, no tournament'],
   ['justJoined', 'p7', 'Just joined a league, first time in the app'],
   ['tournamentOnly', 'p16', 'Plays one tournament a year'],
   ['looking', 'p17', 'Looking for a league to join'],
-].map(([id, playerID, summary]) => ({ id, playerID, summary, name: everyone.find(p => p.id === playerID).name }));
+  ['director', 'p18', "Directs a league, but doesn't play in it"],
+].map(([id, playerID, summary]) => ({ id, playerID, summary, name: [...everyone, director].find(p => p.id === playerID).name }));
 
 // MARK: Scoring
 
@@ -154,9 +165,13 @@ export class Store {
     this.cards = {};
     this.isConnected = false;
     this.requested = [];
+    /** Scores changed on a hole but not saved when the golfer stopped, by event and then hole. */
+    this.drafts = {};
+    /** The director's answers to people who asked to join: added or declined. */
+    this.answers = {};
     try {
       const saved = JSON.parse(storage?.getItem(this.key) ?? 'null');
-      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [] } = saved);
+      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [], drafts: this.drafts = {}, answers: this.answers = {} } = saved);
     } catch {
       this.saveError = 'Your saved scores could not be opened.';
     }
@@ -164,7 +179,7 @@ export class Store {
 
   save() {
     try {
-      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested }));
+      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested, drafts: this.drafts, answers: this.answers }));
       this.saveError = null;
     } catch {
       this.saveError = 'Your scores could not be saved in this browser.';
@@ -172,8 +187,10 @@ export class Store {
   }
   erase() { try { this.storage?.removeItem(this.key); } catch { /* nothing was saved */ } }
 
-  player(id) { return id === 'me' && this.newGolfer ? this.newGolfer : everyone.find(p => p.id === id); }
+  player(id) { return id === 'me' && this.newGolfer ? this.newGolfer : [...everyone, director].find(p => p.id === id); }
   team(id) { return teams.find(t => t.playerIDs.includes(id)); }
+  /** Their team, or their role when they don't play. */
+  place(id) { return this.team(id)?.name ?? (directorsOf[league.name].includes(id) ? 'League director' : 'Not in a league'); }
   handicap(id) {
     const seat = everyone.findIndex(p => p.id === id);
     return seat < 0 ? null : handicapRecord(seat);
@@ -181,7 +198,14 @@ export class Store {
   get me() { return this.player(this.userID); }
 
   // Belonging
-  get isInLeague() { return ['leagueAndTournament', 'leagueOnly'].includes(this.profile?.id) || this.isConnected; }
+  /** What this person does in a league: player, director or both. Each role belongs to one league. */
+  roles(leagueName = league.name) {
+    const plays = leagueName === league.name && (['leagueAndTournament', 'leagueOnly'].includes(this.profile?.id) || this.isConnected);
+    return [...(plays ? ['player'] : []), ...(directorsOf[leagueName]?.includes(this.userID) ? ['director'] : [])];
+  }
+  get isInLeague() { return this.roles().length > 0; }
+  get playsInLeague() { return this.roles().includes('player'); }
+  get isDirector() { return this.roles().includes('director'); }
   get isOnRoster() { return leaguePlayers.includes(this.me); }
   get isNew() { return !this.isInLeague && !this.myTournament; }
   get myTournament() { return tournament.playerIDs.includes(this.userID) ? tournament : null; }
@@ -196,9 +220,21 @@ export class Store {
     this.save();
   }
 
+  // Directing
+  get waitingRequests() { return joinRequests.filter(r => !this.answers[r.id]); }
+  get addedGolfers() { return joinRequests.filter(r => this.answers[r.id] === 'added'); }
+  /** `null` takes an answer back. */
+  answer(id, answer) {
+    if (!this.isDirector) return;
+    if (answer) this.answers[id] = answer; else delete this.answers[id];
+    this.save();
+  }
+  /** Golfers whose scores are not in yet. */
+  owing(event) { return event.playerIDs.filter(id => !this.card(event, id).submittedAt); }
+
   // Home
   get upcoming() {
-    const all = [...(this.isInLeague ? [this.currentWeek, ...comingWeeks] : []), ...(this.myTournament ? [this.myTournament] : [])];
+    const all = [...(this.playsInLeague ? [this.currentWeek, ...comingWeeks] : []), ...(this.myTournament ? [this.myTournament] : [])];
     const open = all.filter(e => this.status(e).is !== 'done').sort((a, b) => a.date - b.date);
     const isUnderway = e => this.status(e).is === 'underway';
     return [...open.filter(isUnderway), ...open.filter(e => !isUnderway(e))];
@@ -207,7 +243,7 @@ export class Store {
     return this.upcoming.filter(e => !this.card(e, this.userID).submittedAt).sort((a, b) => a.date - b.date)[0] ?? null;
   }
   get lastRound() {
-    const played = [...(this.isInLeague ? weeks : []), ...(this.myTournament ? [this.myTournament] : [])]
+    const played = [...(this.playsInLeague ? weeks : []), ...(this.myTournament ? [this.myTournament] : [])]
       .map(e => this.card(e, this.userID)).filter(c => c.submittedAt)
       .map(c => ({ score: sum(c.strokes), date: new Date(c.submittedAt) }));
     return [...played, ...(this.handicap(this.userID)?.recentRounds ?? [])]
@@ -229,7 +265,8 @@ export class Store {
       ? (this.matchup(event) ? inMatch(this.matchup(event)) : []) : event.playerIDs.filter(id => id === this.userID);
     const open = group.filter(id => !this.card(event, id).submittedAt);
     if (!open.length) return { is: 'done' };
-    const started = open.filter(id => this.card(event, id).strokes.some(s => s != null));
+    const started = open.filter(id => this.card(event, id).strokes.some(s => s != null)
+      || Object.values(this.drafts[event.id] ?? {}).some(d => d[id] != null));
     if (!started.length) return { is: 'ready', playerIDs: open };
     const next = holesOf(event).find((_, i) => started.some(id => this.card(event, id).strokes[i] == null));
     return { is: 'underway', playerIDs: started, nextHole: next?.number ?? null };
@@ -249,6 +286,21 @@ export class Store {
       const card = this.card(event, id);
       if (!card.submittedAt) this.cards[`${event.id}/${id}`] = { ...card, strokes: card.strokes.with(hole, value) };
     }
+    delete this.drafts[event.id]?.[hole];
+    this.save();
+  }
+  /** Keeps a round for later. A changed hole that hasn't been saved comes back as it was, still unsaved. */
+  pause(event, ids, changes) {
+    const isFix = hole => ids.every(id => this.card(event, id).strokes[hole] != null);
+    const all = Object.entries(changes), fixes = all.filter(([hole]) => isFix(hole));
+    this.drafts[event.id] = Object.fromEntries(all.filter(([hole]) => !isFix(hole)));
+    for (const [hole, strokes] of fixes) this.saveHole(event, Number(hole), strokes);
+    this.save();
+  }
+  /** Clears a round started by mistake. Submitted cards stay. */
+  deleteScores(event, ids) {
+    for (const id of ids) if (!this.card(event, id).submittedAt) delete this.cards[`${event.id}/${id}`];
+    delete this.drafts[event.id];
     this.save();
   }
   /** Submits everyone's card together, or nothing if any hole is missing. */
@@ -256,6 +308,7 @@ export class Store {
     const open = ids.filter(id => !this.card(event, id).submittedAt);
     if (!open.length || open.some(id => this.card(event, id).strokes.includes(null))) return false;
     for (const id of open) this.cards[`${event.id}/${id}`] = { ...this.card(event, id), submittedAt: new Date().toISOString() };
+    delete this.drafts[event.id];
     this.save();
     return true;
   }

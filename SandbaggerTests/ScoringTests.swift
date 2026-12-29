@@ -253,6 +253,69 @@ struct LeagueStoreTests {
         #expect(store.status(of: event) == .done)
     }
 
+    @Test func pausingKeepsAnUnsavedHoleUnsaved() {
+        let file = temporaryFile()
+        let store = LeagueStore(fileURL: file), event = store.tournament
+        store.saveHole(0, strokes: ["p0": 4], event: event)
+        // Hole 1 was already saved, so its change is a correction. Hole 2 wasn't.
+        store.pause(event: event, playerIDs: ["p0"], changes: [0: ["p0": 6], 1: ["p0": 7]])
+
+        let reopened = LeagueStore(fileURL: file)
+        #expect(reopened.card(event: event, playerID: "p0").strokes.prefix(2) == [6, nil])
+        #expect(reopened.drafts(for: event) == [1: ["p0": 7]])
+        #expect(reopened.status(of: event) == .underway(ScoringSession(event: event, playerIDs: ["p0"]), nextHole: 2))
+        reopened.saveHole(1, strokes: ["p0": 7], event: event)
+        #expect(LeagueStore(fileURL: file).drafts(for: event).isEmpty)
+    }
+
+    @Test func aRoundStoppedOnItsFirstHoleCanBeResumed() {
+        let store = LeagueStore(fileURL: temporaryFile()), week = store.currentWeek
+        store.pause(event: week, playerIDs: ["p0"], changes: [0: ["p0": 6]])
+        #expect(store.status(of: week) == .underway(ScoringSession(event: week, playerIDs: ["p0"]), nextHole: 1))
+        store.deleteScores(event: week, playerIDs: ["p0"])
+        guard case .ready(let open) = store.status(of: week) else { Issue.record("not ready"); return }
+        #expect(open.count == 4)
+    }
+
+    @Test func deletingScoresLeavesSubmittedCardsAlone() {
+        let store = LeagueStore(fileURL: temporaryFile()), week = store.currentWeek
+        for hole in 0..<9 { store.saveHole(hole, strokes: ["p0": 4], event: week) }
+        store.submit(event: week, playerIDs: ["p0"])
+        store.saveHole(0, strokes: ["p1": 5], event: week)
+        store.deleteScores(event: week, playerIDs: ["p0", "p1"])
+        #expect(store.card(event: week, playerID: "p0").isSubmitted)
+        #expect(store.card(event: week, playerID: "p1").strokes.allSatisfy { $0 == nil })
+    }
+
+    @Test func onePersonCanPlayAndDirect() {
+        func store(_ profile: DemoProfile) -> LeagueStore { LeagueStore(profile: profile, fileURL: temporaryFile()) }
+        #expect(store(.leagueAndTournament).roles(in: SampleData.league) == [.player, .director])
+        #expect(store(.leagueOnly).roles(in: SampleData.league) == [.player])
+        #expect(store(.looking).roles(in: SampleData.league).isEmpty)
+        // A role in one league gives none in another.
+        #expect(store(.leagueAndTournament).roles(in: SampleData.localLeagues[0]).isEmpty)
+
+        let pat = store(.director)
+        #expect(pat.roles(in: SampleData.league) == [.director])
+        #expect(pat.isInLeague && !pat.isNew && pat.myWeek == nil && pat.upcoming.isEmpty && pat.lastRound == nil)
+        #expect(pat.players.count == 16 && pat.owing(pat.currentWeek) == ["p11"])
+        #expect(DemoLogin.profile(username: "pat", password: "golf") == .director)
+    }
+
+    @Test func onlyADirectorAnswersRequests() {
+        let file = temporaryFile()
+        let pat = LeagueStore(profile: .director, fileURL: file), nina = SampleData.joinRequests[0]
+        pat.answer(nina, .added)
+        let reopened = LeagueStore(profile: .director, fileURL: file)
+        #expect(reopened.addedGolfers == [nina] && !reopened.waitingRequests.contains(nina))
+        reopened.answer(nina, nil)
+        #expect(reopened.waitingRequests == SampleData.joinRequests)
+
+        let tom = LeagueStore(profile: .leagueOnly, fileURL: temporaryFile())
+        tom.answer(nina, .added)
+        #expect(tom.requestAnswers.isEmpty)
+    }
+
     @Test func casualRoundWithGuestIsSavedAndStaysOutOfLeagueResults() throws {
         let file = temporaryFile()
         let store = LeagueStore(fileURL: file)

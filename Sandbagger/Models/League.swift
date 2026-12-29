@@ -19,6 +19,25 @@ enum LeagueCode {
     private static func clean(_ text: String) -> String { text.uppercased().filter { $0.isLetter || $0.isNumber } }
 }
 
+/// What someone does in one league. The same person can have several, such as player and director.
+enum LeagueRole: String, CaseIterable, Hashable, Sendable {
+    case player, director
+
+    var title: String { rawValue.capitalized }
+}
+
+/// Someone asking the director to let them into the league.
+struct JoinRequest: Identifiable, Hashable, Sendable {
+    enum Answer: String, Codable, Sendable { case added, declined }
+
+    let id: String
+    let name: String
+    let handicap: Double
+    let message: String
+
+    var firstName: String { String(name.split(separator: " ").first ?? "") }
+}
+
 /// What a golfer has done about joining a league, saved on this phone.
 struct LeagueMembership: Codable, Hashable, Sendable {
     var isConnected = false

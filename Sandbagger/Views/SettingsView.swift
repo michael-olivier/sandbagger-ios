@@ -8,6 +8,12 @@ struct SettingsView: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
+    /// "Your roles: Player and Director", then who to ask about the league.
+    private var leagueDetail: String {
+        let mine = store.roles(in: store.league), titles = LeagueRole.allCases.filter(mine.contains).map(\.title)
+        return "Your \(titles.count == 1 ? "role" : "roles"): \(titles.formatted(.list(type: .and)))\nLeague director: \(store.league.director)"
+    }
+
     var body: some View {
         let me = store.me
         NavigationStack {
@@ -17,7 +23,7 @@ struct SettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(me.name).font(.title3.bold())
-                            Text((store.isInLeague ? store.team(for: me.id)?.name : nil) ?? "Not in a league").font(.body).foregroundStyle(.softText)
+                            Text(store.isInLeague ? store.place(of: me.id) : "Not in a league").font(.body).foregroundStyle(.softText)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.headline).accessibilityHidden(true)
@@ -27,7 +33,7 @@ struct SettingsView: View {
                     .accessibilityElement(children: .combine)
                 }
                 .buttonStyle(.plain)
-                if store.isInLeague { note(store.league.name, "League director: \(store.league.director)") }
+                if store.isInLeague { note(store.league.name, leagueDetail) }
                 note("Handicap", "GHIN is not connected yet, so handicaps are samples.")
                 note("Your scores", "Scores you enter are saved only on this phone.")
                 Text("Sandbagger \(version)").font(.callout).foregroundStyle(.softText)

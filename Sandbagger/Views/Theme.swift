@@ -13,6 +13,8 @@ extension Color {
     static let wonGreen = Color(red: 0xDD / 255, green: 0xEC / 255, blue: 0xBC / 255)
     /// The + and \u{2212} buttons in league scoring.
     static let stepLime = Color(red: 0x9E / 255, green: 0xCA / 255, blue: 0x40 / 255)
+    /// Buttons that erase something. Darker than the system red, to read in the sun.
+    static let deleteRed = Color(red: 0xB4 / 255, green: 0x1C / 255, blue: 0x1C / 255)
     static let brandCream = Color(red: 0xF2 / 255, green: 0xE8 / 255, blue: 0xCF / 255)
     static let brandHighlight = Color(red: 0xE5 / 255, green: 0xED / 255, blue: 0xC9 / 255)
     static let pageBackground = Color(red: 0xF9 / 255, green: 0xF4 / 255, blue: 0xF8 / 255)

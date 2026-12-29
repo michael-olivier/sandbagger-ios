@@ -1,6 +1,7 @@
 // The screens of the web preview. Each view returns HTML for its page; taps are handled in `actions`.
 import {
   Store, league, localLeagues, weeks, profiles, holesOf, parsFor, parFor, toPar, holeName, pointsLabel, list, pairings, inMatch, isOpenForScoring,
+  teams, joinRequests, notConnected,
 } from './golf.js';
 
 const PASSWORD = 'golf';
@@ -65,7 +66,7 @@ const choices = (action, selected, options) =>
 
 const LOOKS = [['#2D5238', '#fff'], ['#A7C957', '#1E3321'], ['#F2E8CF', '#1E3321'], ['#1E3321', '#fff']];
 function avatar(id, size = 36) {
-  if (id !== 'me') return `<img class="avatar" src="assets/avatars/${id}.jpg" alt="" style="width:${size}px;height:${size}px">`;
+  if (id !== 'me' && id !== 'p18') return `<img class="avatar" src="assets/avatars/${id}.jpg" alt="" style="width:${size}px;height:${size}px">`;
   const [fill, text] = LOOKS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % LOOKS.length];
   const initials = store.player(id).name.split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
   return `<span class="avatar" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${size * 0.36}px;background:${fill};color:${text}">${esc(initials)}</span>`;
@@ -98,7 +99,8 @@ const views = {
       body: `<button class="welcome" ${act('profiles')} aria-label="${esc(hello)} Change demo profile"><h1>${esc(hello)}</h1>${avatar(store.userID, 48)}</button>
         ${saveError()}${stats()}
         ${next ? `<div class="heading"><h2>Upcoming</h2><button ${act('push', 'upcoming')}>View All</button></div>${nextCard(next)}${later.slice(0, 3).map(eventRow).join('')}` : ''}
-        ${store.isNew ? joinCards() : ''}`,
+        ${store.isNew ? joinCards() : ''}
+        ${store.isDirector && !store.playsInLeague ? card(`<p class="headline soft">You direct this league</p><h2>${league.name}</h2>${button('Manage League', 'manage')}`) : ''}`,
     };
   },
   upcoming: () => titled('Upcoming', store.upcoming.map(eventRow).join(''), { back: true }),
@@ -118,7 +120,7 @@ const views = {
   league: () => {
     if (!store.isInLeague) return titled('League', `<h2>You're not in a league yet</h2>${joinCards()}`);
     const section = { results: weekBoard, standings: seasonBoard, rules: () => rules(store.currentWeek) }[state.leagueSection]();
-    return titled('League', `<p class="t3">${league.name}</p>${choices('leagueSection', state.leagueSection, [['results', 'Results'], ['standings', 'Standings'], ['rules', 'Rules']])}${section}`);
+    return titled('League', `<p class="t3">${league.name}</p>${thisWeek()}${store.isDirector ? button('Manage League', 'push', 'manage', { plain: true }) : ''}${choices('leagueSection', state.leagueSection, [['results', 'Results'], ['standings', 'Standings'], ['rules', 'Rules']])}${section}`);
   },
   tournaments: () => {
     const e = store.myTournament;
@@ -134,8 +136,8 @@ const views = {
   settings: () => {
     const note = (title, detail) => card(`<h3>${title}</h3><p>${detail}</p>`, 'note');
     return titled('Settings', `<h2>Your profile</h2>
-      <button class="card row" ${act('push', `player/${store.userID}`)}><span><b class="t3">${esc(store.me.name)}</b><span class="soft">${(store.isInLeague && store.team(store.userID)?.name) || 'Not in a league'}</span></span>${icon('forward', 20, 3)}</button>
-      ${store.isInLeague ? note(league.name, `League director: ${league.director}`) : ''}
+      <button class="card row" ${act('push', `player/${store.userID}`)}><span><b class="t3">${esc(store.me.name)}</b><span class="soft">${store.isInLeague ? store.place(store.userID) : 'Not in a league'}</span></span>${icon('forward', 20, 3)}</button>
+      ${store.isInLeague ? note(league.name, `Your ${store.roles().length === 1 ? 'role' : 'roles'}: ${list(store.roles().map(r => r[0].toUpperCase() + r.slice(1)))}<br>League director: ${league.director}`) : ''}
       ${note('Handicap', 'GHIN is not connected yet, so handicaps are samples.')}
       ${note('Your scores', 'Scores you enter are saved only in this browser.')}
       ${note('About this preview', `This is a web preview of the Sandbagger iPhone app. <a href="${CODE_URL}">View the Swift code</a>`)}
@@ -148,6 +150,30 @@ const views = {
       ${asked ? label(check(20), `You asked to join. ${l.director} will reply by email.`) + button('Cancel Request', 'request', l.name, { plain: true, aria: `Cancel Request, ${l.name}` })
         : button('Ask to Join', 'request', l.name, { aria: `Ask to Join, ${l.name}` })}`);
   }).join('')}`, { back: true }),
+  manage: () => titled('Manage League', `<p class="t3">${league.name}</p>
+    ${linkRow('scores', 'Scores This Week', `${store.currentWeek.playerIDs.length - store.owing(store.currentWeek).length} of ${store.currentWeek.playerIDs.length} are in`)}
+    ${linkRow('requests', 'Join Requests', store.waitingRequests.length ? `${store.waitingRequests.length} waiting for your answer` : 'None waiting')}
+    ${linkRow('golfers', 'Golfers', `${teams.length * 2 + store.addedGolfers.length} in the league`)}`, { back: true }),
+  scores: () => {
+    const e = store.currentWeek, owing = store.owing(e);
+    const progress = id => {
+      const saved = store.card(e, id).strokes.filter(s => s != null).length;
+      return saved === 0 ? 'No scores yet' : saved === e.holeCount ? 'Every hole scored, not submitted' : `${saved} of ${e.holeCount} holes scored`;
+    };
+    return titled('Scores This Week', `<p class="t3">${e.name}, ${longDay(e.date)}</p>${owing.length ? '' : '<h2>Every score is in.</h2>'}${e.matchups.map(m => {
+      const missing = inMatch(m).filter(id => owing.includes(id));
+      return card(`<h3>${m.home.name} vs. ${m.away.name}</h3>${missing.length ? missing.map(id => `<div class="person">${avatar(id, 44)}<div><b class="t3 regular">${esc(store.player(id).name)}</b><p class="soft">${progress(id)}</p></div></div>`).join('') : label(check(20), 'All scores are in')}`);
+    }).join('')}`, { back: true });
+  },
+  requests: () => titled('Join Requests', `${label(info(18), 'Sample requests. Nobody is emailed.', 'small')}${joinRequests.map(r => {
+    const answer = store.answers[r.id], undo = button('Undo', 'answer', `${r.id}/`, { plain: true, aria: `Undo, ${r.name}` });
+    return card(`<div><h2>${r.name}</h2><p class="t3">Handicap ${r.handicap.toFixed(1)}</p><p>“${r.message}”</p></div>${answer === 'added' ? label(check(20), `${r.name.split(' ')[0]} is in the league, with no team yet`) + undo
+      : answer === 'declined' ? `<p class="headline">You declined this request</p>${undo}`
+        : button('Add to League', 'answer', `${r.id}/added`, { aria: `Add to League, ${r.name}` }) + button('Decline', 'answer', `${r.id}/declined`, { plain: true, aria: `Decline, ${r.name}` })}`);
+  }).join('')}`, { back: true }),
+  golfers: () => titled('Golfers', `${card(`<h3>League code: ${league.code}</h3><p>Golfers on this list enter it to connect in the app.</p>`, 'note')}
+    ${store.addedGolfers.length ? `<h2>No team yet</h2>${store.addedGolfers.map(g => card(`<h3>${g.name}</h3><p class="soft">${g.handicap.toFixed(1)} handicap</p>`, 'note')).join('')}` : ''}
+    ${teams.map(t => `<h2>${t.name}</h2>${t.playerIDs.map((id, seat) => linkRow(`player/${id}`, store.player(id).name, `${seat ? 'B' : 'A'} player, ${store.handicap(id).index.toFixed(1)} handicap${notConnected.includes(id) ? "<br>Hasn't connected in the app yet" : ''}`)).join('')}`).join('')}${sampleNote()}`, { back: true }),
   whoIsPlaying: ({ id }) => {
     const e = eventByID(id), open = store.status(e).playerIDs ?? [], mine = open.includes(store.userID);
     return { top: scoringHeader(), cls: 'scoring', key: 'who', body: `<h1 class="huge">Who are you keeping score for?</h1>
@@ -230,6 +256,16 @@ function drawMoire(canvas) {
 
 // MARK: League and tournaments
 
+/** A card that opens another page. */
+const linkRow = (page, title, detail) => `<button class="card row" ${act('push', page)}><span><b class="t3">${esc(title)}</b><span class="soft">${detail}</span></span>${icon('forward', 20, 3)}</button>`;
+
+/** This golfer's own match, until every score is in. */
+function thisWeek() {
+  const e = store.currentWeek;
+  if (!store.playsInLeague || store.status(e).is === 'done') return '';
+  return card(`<div><p class="headline soft">Your match this week</p><h2>${esc(store.title(e))}</h2><p>${clock(e.date)} • ${longDay(e.date)}</p></div>${eventAction(e)}`);
+}
+
 function weekBoard() {
   const e = weeks[state.week];
   const step = (by, mark, name) => `<button ${act('week', by)} aria-label="${name}"${weeks[state.week + by] ? '' : ' disabled'}>${icon(mark, 28, 3)}</button>`;
@@ -283,7 +319,7 @@ function playerDetail(id) {
   const r = store.handicap(id);
   if (!r) return '<h2>No handicap yet</h2><p class="t3">Your handicap and recent rounds will show here.</p>';
   const fact = (name, value) => `<p class="fact">${name}<b>${value}</b></p>`;
-  return `<p class="t3">${store.team(id)?.name ?? 'Not in a league'}</p>
+  return `<p class="t3">${store.place(id)}</p>
     ${card(fact('Handicap', r.index.toFixed(1)) + fact('Lowest this year', r.lowIndex.toFixed(1)) + fact('Rounds this year', r.roundsThisYear), 'lines')}
     <h2>Recent rounds</h2>${r.recentRounds.map(x => `<div class="card row"><span><b class="t3">${x.courseName}</b><span>${monthDay(x.date)}</span></span><b class="t3">${x.score}&nbsp; (${toPar(x.score, x.par)})</b></div>`).join('')}${sampleNote()}`;
 }
@@ -319,13 +355,28 @@ function nextHole(s) {
   const missed = unsaved(s).find(i => i !== s.hole);
   return missed == null ? null : s.hole < s.event.holeCount - 1 ? s.hole + 1 : missed;
 }
+/** What saving a hole now would start from: its saved scores, or par. */
+const startingStrokes = (s, hole) => Object.fromEntries(s.ids.map(id => [id, store.card(s.event, id).strokes[hole] ?? parOf(s, id, hole)]));
+/** Every hole changed since it was last saved, the one on screen included. */
+function unsavedChanges(s) {
+  const all = { ...s.drafts, ...(s.isReviewing ? {} : { [s.hole]: s.strokes }) };
+  return Object.fromEntries(Object.entries(all).filter(([hole, strokes]) => {
+    const start = startingStrokes(s, Number(hole));
+    return s.ids.some(id => strokes[id] !== start[id]);
+  }));
+}
+/** Asks before leaving a round, unless there is nothing to keep. */
+function stopScoring(s) {
+  const hasScores = s.view === 'score' && (Object.keys(unsavedChanges(s)).length || s.ids.some(id => store.card(s.event, id).strokes.some(x => x != null)));
+  if (hasScores) openSheet({ name: 'stop', session: s }); else leaveScoring();
+}
 function showHole(s, hole) {
   s.hole = hole;
-  s.strokes = Object.fromEntries(s.ids.map(id => [id, s.drafts[hole]?.[id] ?? store.card(s.event, id).strokes[hole] ?? parOf(s, id, hole)]));
+  s.strokes = { ...startingStrokes(s, hole), ...s.drafts[hole] };
   s.isReviewing = false;
 }
 function openScoring(event, ids) {
-  const s = { view: 'score', event, ids, isLeague: event.kind === 'league', drafts: {}, isReviewing: false };
+  const s = { view: 'score', event, ids, isLeague: event.kind === 'league', drafts: { ...store.drafts[event.id] }, isReviewing: false };
   const hole = unsaved(s)[0];
   if (hole == null) s.isReviewing = true; else showHole(s, hole);
   return s;
@@ -412,6 +463,10 @@ function scorecard(s) {
 /** Each sheet: its title, the button that closes it, and what it shows. */
 const sheets = {
   scorecard: ({ session }) => ({ title: 'Scorecard', left: 'x', cls: 'white', body: scorecard(session) }),
+  stop: () => ({
+    title: 'Stop scoring?', large: true, cls: 'stop',
+    body: `<p class="t3">Finish later keeps every score. You can pick up at the same hole.</p>${button('Keep Scoring', 'back')}${button('Finish Later', 'finishLater', '', { plain: true })}<button class="erase" ${act('deleteScores')}>Delete These Scores</button>`,
+  }),
   rules: ({ event }) => ({ title: 'Rules', right: 'Done', large: true, body: rules(event) }),
   player: ({ id }) => ({ title: store.player(id).name, right: 'Done', large: true, body: playerDetail(id) }),
   profiles: () => ({
@@ -570,16 +625,19 @@ function goBack() {
     // As in the app, the league appears once the sheet closes.
     if (state.sheet.name === 'connect' && state.sheet.step === 'done') store.connect();
     state.sheet = null;
-  } else if (state.cover) state.cover = null;
+  } else if (state.cover) stopScoring(state.cover);
   else if (state.search) closeSearch();
-  else if (state.tab === 'league' && stack().length > 1) finishLeagueRound();
+  else if (['score', 'whoIsPlaying'].includes(stack().at(-1).view)) stopScoring(stack().at(-1));
   else if (stack().length > 1) stack().pop();
   else return false;
   return true;
 }
 const canGoBack = () => !!(state.alert || state.sheet || state.cover || state.search || stack().length > 1);
-/** Back to Home, where the round was started. */
-function finishLeagueRound() { state.stacks.league.length = 1; state.tab = 'home'; }
+/** Back to where the round was started. */
+function leaveScoring() {
+  if (state.cover) { state.cover = null; return; }
+  state.stacks.league.length = 1; state.tab = state.scoredFrom;
+}
 
 /** Keeps one spare step in the browser's history while there is something to close, so Back closes it instead of leaving. */
 let isHolding = false;
@@ -602,7 +660,9 @@ function play(id) {
   const e = eventByID(id), status = store.status(e);
   if (e.kind !== 'league') { state.cover = openScoring(e, status.playerIDs); return; }
   const open = state.stacks.league;
-  if (open.length === 1) {
+  state.scoredFrom = state.tab;
+  if (!['score', 'whoIsPlaying'].includes(open.at(-1).view)) {
+    open.length = 1;
     open.push(status.is === 'underway' || status.playerIDs.length === 1 ? openScoring(e, status.playerIDs) : { view: 'whoIsPlaying', id });
   }
   state.tab = 'league';
@@ -610,9 +670,24 @@ function play(id) {
 
 const actions = {
   back: goBack,
-  tab: tab => { if (state.tab === tab && tab !== 'league') stack().length = 1; state.tab = tab; },
+  tab: tab => { if (state.tab === tab && !['score', 'whoIsPlaying'].includes(stack().at(-1).view)) stack().length = 1; state.tab = tab; },
   push,
   play,
+  manage: () => { state.stacks.league.length = 1; state.tab = 'league'; push('manage'); },
+  answer: v => { const [id, answer] = v.split('/'); store.answer(id, answer || null); },
+  finishLater: () => {
+    const s = state.sheet.session;
+    store.pause(s.event, s.ids, unsavedChanges(s));
+    state.sheet = null;
+    if (!store.saveError) leaveScoring(); // otherwise stay, so the error shows and nothing is lost
+  },
+  deleteScores: () => {
+    const s = state.sheet.session;
+    state.alert = {
+      title: 'Delete these scores?', text: 'Every score entered for this round will be erased. It cannot be undone.', yes: 'Delete', no: 'Keep Them', isRisky: true,
+      then: () => { store.deleteScores(s.event, s.ids); state.sheet = null; leaveScoring(); },
+    };
+  },
   week: by => { state.week += Number(by); },
   leagueSection: v => { state.leagueSection = v; }, tourSection: v => { state.tourSection = v; }, ranking: v => { state.ranking = v; },
   request: name => store.toggleRequest(name),
@@ -648,7 +723,7 @@ const actions = {
     const s = session();
     state.alert = {
       title: 'Submit final scores?', text: "Everyone will see them on the leaderboard. You can't change them after this.", yes: 'Submit', no: 'Keep checking',
-      then: () => { if (store.submit(s.event, s.ids) && !store.saveError) { if (s.isLeague) finishLeagueRound(); else state.cover = null; } },
+      then: () => { if (store.submit(s.event, s.ids) && !store.saveError) leaveScoring(); },
     };
   },
   search: () => { state.search = { query: '', isTyping: false }; if (!isPhone.matches) requestAnimationFrame(() => $('#search').focus()); },
