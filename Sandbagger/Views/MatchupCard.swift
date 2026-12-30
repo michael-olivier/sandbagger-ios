@@ -14,16 +14,15 @@ struct MatchupCard: View {
 
     var body: some View {
         let status = store.status(of: event)
-        VStack(spacing: 24) {
-            VStack(alignment: .leading, spacing: 12) {
-                topLine(status)
-                VStack(spacing: 4) {
-                    Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.heading3).accessibilityAddTraits(.isHeader)
-                    if let note = note(status) { Text(note).font(.caption).foregroundStyle(.softText) }
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                if let lead = store.holesUp(in: matchup, event: event) { standing(lead, isFinal: status == .done) }
+        VStack(alignment: .leading, spacing: 24) {
+            topLine(status)
+            VStack(spacing: 4) {
+                Text("\(matchup.home.name) vs. \(matchup.away.name)").font(.heading3).accessibilityAddTraits(.isHeader)
+                if let note = note(status) { Text(note).font(.caption).foregroundStyle(.softText) }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: isStacked ? 12 : 16) {
                 ForEach(Array(matchup.pairings.enumerated()), id: \.offset) { index, pair in
                     if isStacked {
                         if index > 0 { Divider() }
@@ -39,16 +38,37 @@ struct MatchupCard: View {
                     }
                 }
             }
-            VStack(spacing: 12) {
-                if status != .done { EventAction(event: event, onPlay: onPlay) }
-                if hasScores {
-                    Button("View Scorecard") { isShowingScorecard = true }.buttonStyle(BigButtonStyle(isPrimary: status == .done))
-                }
-            }
+            buttons(status).padding(.vertical, -SmallButtonStyle.extraReach) // so 24 is measured from what shows
         }
         .padding(24)
         .cardSurface()
         .sheet(isPresented: $isShowingScorecard) { LeagueScorecard(event: event, playerID: matchup.playerIDs[0]) }
+    }
+
+    // MARK: What to do next
+
+    private func buttons(_ status: PlayStatus) -> some View {
+        let layout = isStacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        let play = playTitle(status)
+        return layout {
+            if let play {
+                Button(play, action: onPlay).buttonStyle(SmallButtonStyle())
+                    .accessibilityLabel("\(play), \(event.name)")
+            }
+            if hasScores {
+                Button("View Scorecard") { isShowingScorecard = true }
+                    .buttonStyle(SmallButtonStyle(isPrimary: play == nil, isWide: play == nil || isStacked))
+            }
+        }
+    }
+
+    /// `nil` when there is nothing left to enter.
+    private func playTitle(_ status: PlayStatus) -> String? {
+        switch status {
+        case .done: nil
+        case .underway(_, let hole): hole == nil ? "Review and Submit" : "Resume Scoring"
+        case .ready(let open): open.contains(store.currentUserID) ? "Start Round" : "Enter Other Scores"
+        }
     }
 
     private var hasScores: Bool {
@@ -92,38 +112,12 @@ struct MatchupCard: View {
         return "\(home > away ? matchup.home.name : matchup.away.name) won, \(Scoring.pointsLabel(max(home, away))) points to \(Scoring.pointsLabel(min(home, away)))"
     }
 
-    /// Holes up, on the side of the team that leads. The other team's side says LOST once the match is over.
-    private func standing(_ lead: Int, isFinal: Bool) -> some View {
-        let leader = lead > 0 ? matchup.home : matchup.away, trailer = lead > 0 ? matchup.away : matchup.home
-        let up = ScoreBadge(title: "\(abs(lead))UP", kind: .success), lost = ScoreBadge(title: "LOST", kind: .error)
-        return Group {
-            if lead == 0 {
-                ScoreBadge(title: "EVEN", kind: .neutral).frame(maxWidth: .infinity, alignment: isStacked ? .leading : .center)
-            } else if isStacked {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack { up; Text(leader.name).font(.body2Bold) }
-                    if isFinal { HStack { lost; Text(trailer.name).font(.body2Bold) } }
-                }
-            } else {
-                HStack {
-                    if lead > 0 { up } else if isFinal { lost }
-                    Spacer()
-                    if lead < 0 { up } else if isFinal { lost }
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(lead == 0
-            ? "The teams are even"
-            : "\(leader.name) \(isFinal ? "finished" : "are") \(abs(lead)) \(abs(lead) == 1 ? "hole" : "holes") up")
-    }
-
     // MARK: Golfers
 
     private func golfer(_ id: String, isOnRight: Bool = false) -> some View {
         let player = store.player(id), isSubstitute = store.isSubstitute(id, in: event)
         let dots = event.format == .matchPlay
-            ? StrokeDots(count: store.strokesReceived(by: id, in: event).reduce(0, +), name: player.firstName, isSmall: true) : nil
+            ? StrokeDots(count: store.strokesReceived(by: id, in: event).reduce(0, +), name: player.firstName) : nil
         let photo = Avatar(player: player).overlay(alignment: isOnRight ? .bottomLeading : .bottomTrailing) {
             if isSubstitute { Image("ScoreIcons/substitute").resizable().frame(width: 14, height: 14) }
         }
@@ -176,18 +170,5 @@ struct StatusBadge: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(kind.colors.fill, in: .capsule)
-    }
-}
-
-/// How a team is doing: 1UP, LOST or EVEN.
-struct ScoreBadge: View {
-    let title: String
-    let kind: BadgeKind
-
-    var body: some View {
-        Text(title).font(.captionMedium).foregroundStyle(kind.colors.text)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(kind.colors.fill, in: .rect(cornerRadius: 4))
     }
 }

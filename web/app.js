@@ -311,8 +311,8 @@ const linkRow = (page, title, detail) => `<button class="card row" ${act('push',
 function thisWeek() {
   const e = store.currentWeek, m = store.playsInLeague && store.matchup(e);
   if (!m) return '';
-  const status = store.status(e), isDone = status.is === 'done', r = store.result(e, m), lead = store.holesUp(e, m);
-  const badge = (text, kind) => `<span class="badge ${kind}"><i></i>${text}</span>`, score = (text, kind) => `<span class="badge square ${kind}">${text}</span>`;
+  const status = store.status(e), isDone = status.is === 'done', r = store.result(e, m);
+  const badge = (text, kind) => `<span class="badge ${kind}"><i></i>${text}</span>`;
   const day = fmt({ weekday: 'short', month: 'short', day: 'numeric' })(e.date), hole = holesOf(e).findIndex(h => h.number === status.nextHole);
   const [stage, place] = {
     done: () => [badge('Complete', 'info'), day],
@@ -322,20 +322,18 @@ function thisWeek() {
   const best = r && Math.max(r.homePoints, r.awayPoints), least = r && Math.min(r.homePoints, r.awayPoints);
   const note = status.is === 'underway' ? "You're keeping score" : !r ? '' : best === least ? `Tied, ${pointsLabel(best)} points each`
     : `${r.homePoints > r.awayPoints ? m.home.name : m.away.name} won, ${pointsLabel(best)} points to ${pointsLabel(least)}`;
-  // Holes up, on the side of the team that leads. The other side says LOST once the match is over.
-  const up = score(`${Math.abs(lead)}UP`, 'success'), lost = isDone ? score('LOST', 'error') : '<span></span>', count = `${Math.abs(lead)} ${Math.abs(lead) === 1 ? 'hole' : 'holes'} up`;
-  const standing = lead == null ? '' : lead === 0 ? `<div class="standing even" role="img" aria-label="The teams are even">${score('EVEN', 'neutral')}</div>`
-    : `<div class="standing" role="img" aria-label="${(lead > 0 ? m.home : m.away).name} ${isDone ? 'finished' : 'are'} ${count}">${lead > 0 ? up + lost : lost + up}</div>`;
   const golfer = (id, side) => {
     const isSub = store.isSubstitute(e, id), index = store.index(id).toFixed(1);
     return `<div class="opponent ${side}"><span class="photo-of">${avatar(id, 36)}${isSub ? '<img src="assets/substitute.svg" width="14" height="14" alt="">' : ''}</span><div><div class="named"><b>${esc(first(id))}</b>${strokeDots(id, store.strokesReceived(e, id).reduce((a, b) => a + b, 0))}</div><p class="sub soft">${isSub ? `Substitute, ${index}` : `${index} handicap`}</p></div></div>`;
   };
+  const play = isDone ? '' : status.is === 'underway' ? (hole < 0 ? 'Review and Submit' : 'Resume Scoring') : status.playerIDs.includes(store.userID) ? 'Start Round' : 'Enter Other Scores';
+  const small = (text, action, value, plain) => `<button class="small-button${plain ? ' plain' : ''}" ${act(action, value)} aria-label="${esc(action === 'play' ? `${text}, ${e.name}` : text)}"><span>${text}</span></button>`;
   const hasScores = inMatch(m).some(id => store.card(e, id).strokes.some(x => x != null));
   return `<h2 class="t3 mine-title">Your match this week</h2><article class="card matchup">
     <div class="state">${stage}<span>${place}</span></div>
     <div class="center"><h2>${m.home.name} vs. ${m.away.name}</h2>${note ? `<p class="sub soft">${note}</p>` : ''}</div>
-    ${standing}${pairings(m).map(p => `<div class="pairing">${golfer(p.home, 'left')}${golfer(p.away, 'right')}</div>`).join('')}
-    <div class="actions">${isDone ? '' : eventAction(e)}${hasScores ? button('View Scorecard', 'matchCard', '', { plain: !isDone }) : ''}</div></article>`;
+    <div class="pairings">${pairings(m).map(p => `<div class="pairing">${golfer(p.home, 'left')}${golfer(p.away, 'right')}</div>`).join('')}</div>
+    <div class="actions">${play ? small(play, 'play', e.id) : ''}${hasScores ? small('View Scorecard', 'matchCard', '', !!play) : ''}</div></article>`;
 }
 
 /** The week on screen, with a button on each side to move through the season. */
@@ -464,14 +462,17 @@ function openScoring(event, ids) {
 const stepButton = (id, by, off) => `<button class="step" ${act('stroke', `${id}/${by}`)}${off ? ' disabled' : ''} aria-label="One ${by > 0 ? 'more' : 'less'} stroke for ${esc(store.player(id).name)}"><i>${icon(by > 0 ? 'plus' : 'minus', 22, 2)}</i></button>`;
 const strokeCount = (s, id) => `<output aria-label="${esc(store.player(id).name)}, ${s.strokes[id]} strokes">${s.strokes[id]}</output>`;
 
-/** One lime dot beside a name for each handicap stroke. More than five show as one dot and a number. */
+/** One green dot beside a name for each handicap stroke. More than five show as one dot and a number. */
 const strokeDots = (id, n) => (n ? `<span class="given" role="img" aria-label="${esc(first(id))} gets ${n === 1 ? 'a stroke' : `${n} strokes`}">${'<i></i>'.repeat(n > 5 ? 1 : n)}${n > 5 ? n : ''}</span>` : '');
+
+/** Figma's hole circles, drawn on a 12 by 12 grid. */
+const holeMark = o => `<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/>${{ won: '<path d="M8 4.5 5.25 7.25 4 6"/>', lost: '<path d="m7.5 4.5-3 3m0-3 3 3"/>', tied: '<path d="M4 6h4"/>' }[o] ?? ''}</svg>`;
 
 /** A golfer, how their match is going, and one button on each side of the score. */
 function golferRow(s, id) {
   const outcomes = store.outcomes(s.event, id), count = what => outcomes.filter(o => o === what).length, given = store.strokesReceived(s.event, id)[s.hole];
   const spoken = count('won') + count('lost') + count('tied') ? `Holes won ${count('won')}, lost ${count('lost')}, tied ${count('tied')}` : `${count('played')} holes played`;
-  return `<div class="golfer">${avatar(id, 40)}<div class="who"><div class="named"><b>${esc(first(id))}</b>${strokeDots(id, given)}</div><span class="dots" role="img" aria-label="${spoken}">${outcomes.map((o, i) => `<i class="${o === 'notPlayed' && i === s.hole ? 'played' : o}">${o === 'won' ? icon('check', 6, 5) : o === 'lost' ? icon('close', 6, 5) : o === 'tied' ? icon('minus', 6, 5) : ''}</i>`).join('')}</span></div>
+  return `<div class="golfer">${avatar(id, 36)}<div class="who"><div class="named"><b>${esc(first(id))}</b>${strokeDots(id, given)}</div><span class="dots" role="img" aria-label="${spoken}">${outcomes.map((o, i) => `<i class="${o === 'notPlayed' && i === s.hole ? 'played' : o}">${holeMark(o === 'notPlayed' && i === s.hole ? 'played' : o)}</i>`).join('')}</span></div>
     ${stepButton(id, -1, s.strokes[id] <= 1)}${strokeCount(s, id)}${stepButton(id, 1, s.strokes[id] >= parOf(s, id, s.hole) * 2)}</div>`;
 }
 

@@ -51,8 +51,10 @@ extension Color {
     static let brandGreen = primary500
     /// The next event on Home.
     static let heroGreen = primary700
-    /// Date blocks, stroke dots and the + and \u{2212} buttons.
+    /// Date blocks and the + and \u{2212} buttons.
     static let brandLime = secondary400
+    /// Handicap strokes, and holes won while scoring.
+    static let strokeGreen = primary400
     /// Titles and numbers in league scoring.
     static let ink = neutral400
     /// Holes won, on the scorecard.
@@ -129,6 +131,27 @@ struct BigButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 60)
             .buttonSurface(isPrimary: isPrimary, isPressed: configuration.isPressed)
             .opacity(isEnabled ? 1 : 0.4)
+            .contentShape(.rect)
+    }
+}
+
+/// Figma's small button, for cards with more than one: 32 tall.
+struct SmallButtonStyle: ButtonStyle {
+    /// Above and below, it can be tapped this far outside what shows.
+    static let extraReach: CGFloat = 8
+    var isPrimary = true
+    /// Fills the row, or is only as wide as its words.
+    var isWide = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.captionMedium)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: isWide ? .infinity : nil, minHeight: 32)
+            .buttonSurface(isPrimary: isPrimary, isPressed: configuration.isPressed)
+            .padding(.vertical, Self.extraReach)
             .contentShape(.rect)
     }
 }

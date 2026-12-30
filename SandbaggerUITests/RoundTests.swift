@@ -98,7 +98,7 @@ final class RoundTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Waiting for scores from Michael, Sarah, Carlos, and Megan"].exists)
         // The match card stays, now with the final result and the scorecard.
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Complete'")).firstMatch.exists)
-        XCTAssertFalse(app.buttons["Resume at Hole 3, Week 4"].exists)
+        XCTAssertFalse(app.buttons["Resume Scoring, Week 4"].exists)
         capture(app, "match-complete")
         app.buttons["View Scorecard"].tap()
         XCTAssertTrue(michael.waitForExistence(timeout: 5))
@@ -318,7 +318,7 @@ final class RoundTests: XCTestCase {
         app.buttons["Only Me"].tap()
         next.tap()
         finishLater(app, "Back")
-        let resume = app.buttons["Resume at Hole 2, Week 4"]
+        let resume = app.buttons["Resume Scoring, Week 4"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         XCTAssertTrue(app.tabBars.buttons["League"].isSelected)
         resume.tap()

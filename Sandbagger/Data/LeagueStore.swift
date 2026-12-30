@@ -380,15 +380,6 @@ final class LeagueStore {
             theirStrokes: opponent.map { strokesReceived(by: $0, in: event) } ?? [])
     }
 
-    /// Holes the home team has won minus holes it has lost, over both pairs: the count that decides the team point.
-    /// `nil` until both pairs have a hole to compare, and in formats that don't count holes.
-    func holesUp(in matchup: Matchup, event: Event) -> Int? {
-        guard event.format == .matchPlay else { return nil }
-        let pairs = matchup.pairings.map { outcomes(for: $0.home, in: event) }
-        guard pairs.allSatisfy({ $0.contains { [.won, .lost, .tied].contains($0) } }) else { return nil }
-        return pairs.joined().reduce(0) { $0 + ($1 == .won ? 1 : $1 == .lost ? -1 : 0) }
-    }
-
     /// Handicap strokes this golfer gets from their league opponent, hole by hole.
     func strokesReceived(by playerID: String, in event: Event) -> [Int] {
         guard let opponent = event.matchup(for: playerID)?.opponent(of: playerID) else {

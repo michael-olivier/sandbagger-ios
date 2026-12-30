@@ -148,11 +148,11 @@ struct LeagueStrokeRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 0))
         layout {
-            HStack(spacing: 8) {
-                Avatar(player: player, size: 40)
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 8) {
-                        Text(player.firstName).font(.body1Bold).lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: 4) {
+                Avatar(player: player).overlay { Circle().strokeBorder(Color.brandGreen) }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Text(player.firstName).font(.body2Bold).lineLimit(1).minimumScaleFactor(0.7)
                         StrokeDots(count: received, name: player.firstName)
                     }
                     MatchDots(outcomes: outcomes, current: current)
@@ -170,8 +170,8 @@ struct LeagueStrokeRow: View {
                 step("plus", by: 1, isOff: strokes >= maximum, label: "One more stroke for \(player.name)")
             }
         }
-        .padding(.leading, 25)
-        .padding(.trailing, 17)
+        .padding(.leading, 24)
+        .padding(.trailing, 16) // the + button reaches 8 further than it shows
         .padding(.vertical, 12)
         .frame(minHeight: 92) // the same with or without a stroke, so the buttons stay put
         .cardSurface(cornerRadius: 24)
@@ -203,24 +203,20 @@ private struct StepButtonStyle: ButtonStyle {
     }
 }
 
-/// One lime dot beside a golfer's name for each handicap stroke they get. More than five are hard to count at a glance,
+/// One green dot beside a golfer's name for each handicap stroke they get. More than five are hard to count at a glance,
 /// so those show as one dot and a number.
 struct StrokeDots: View {
     let count: Int
     let name: String
-    /// Beside the scorecard's small print.
-    var isSmall = false
-    @ScaledMetric(relativeTo: .title3) private var regular = 6.0
-    @ScaledMetric(relativeTo: .caption) private var small = 4.0
-    private var size: Double { isSmall ? small : regular }
+    @ScaledMetric(relativeTo: .body) private var size = 4.0
 
     var body: some View {
         if count > 0 {
-            HStack(spacing: size * 0.35) {
-                ForEach(0..<(count > 5 ? 1 : count), id: \.self) { _ in Circle().fill(Color.brandLime).frame(width: size, height: size) }
-                if count > 5 { Text("\(count)").font(isSmall ? .smallPrintBold : .body2Bold) }
+            HStack(spacing: size / 4) {
+                ForEach(0..<(count > 5 ? 1 : count), id: \.self) { _ in Circle().fill(Color.strokeGreen).frame(width: size, height: size) }
+                if count > 5 { Text("\(count)").font(.smallPrintBold) }
             }
-            .foregroundStyle(Color.ink)
+            .foregroundStyle(Color.strokeGreen)
             .fixedSize()
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isStaticText)
@@ -238,32 +234,44 @@ struct MatchDots: View {
     var body: some View {
         HStack(spacing: 2) {
             ForEach(outcomes.indices, id: \.self) { index in
-                dot(outcomes[index], isCurrent: index == current).frame(width: 9, height: 9)
+                dot(outcomes[index], isCurrent: index == current)
+                    .aspectRatio(1, contentMode: .fit).frame(maxWidth: 12) // smaller only when a narrow phone needs the room
             }
         }
+        .frame(height: 12) // without this, the circles take height from the name above and shrink it
         .accessibilityElement()
         .accessibilityLabel(summary)
     }
 
     @ViewBuilder private func dot(_ outcome: Scoring.HoleOutcome, isCurrent: Bool) -> some View {
         switch outcome {
-        case .won: mark("checkmark", .successIcon)
-        case .lost: mark("xmark", .errorIcon)
-        case .tied: mark("minus", .quietIcon)
-        case .played: Circle().fill(Color.quietIcon)
+        case .won: mark([(8, 4.5), (5.25, 7.25), (4, 6)], color: .strokeGreen)
+        case .lost: mark([(7.5, 4.5), (4.5, 7.5)], [(4.5, 4.5), (7.5, 7.5)], color: .errorIcon)
+        case .tied: mark([(4, 6), (8, 6)], color: .quietIcon)
+        case .played: Circle().fill(Color.quietIcon).padding(0.5)
         case .notPlayed:
-            if isCurrent { Circle().fill(Color.quietIcon) } else { Circle().strokeBorder(Color.quietIcon) }
+            if isCurrent { Circle().fill(Color.quietIcon).padding(0.5) } else { HoleMark().stroke(Color.outline) }
         }
     }
 
-    private func mark(_ symbol: String, _ color: Color) -> some View {
-        Circle().strokeBorder(color)
-            .overlay { Image(systemName: symbol).font(.system(size: 5, weight: .black)).foregroundStyle(color) }
+    private func mark(_ lines: [(Double, Double)]..., color: Color) -> some View {
+        HoleMark(lines: lines).stroke(color, style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round))
     }
 
     private var summary: String {
         func count(_ outcome: Scoring.HoleOutcome) -> Int { outcomes.count { $0 == outcome } }
         if count(.won) + count(.lost) + count(.tied) == 0 { return "\(count(.played)) holes played" }
         return "Holes won \(count(.won)), lost \(count(.lost)), tied \(count(.tied))"
+    }
+}
+
+/// Figma's hole circle and the lines inside it, drawn on a 12 by 12 grid.
+private struct HoleMark: Shape {
+    var lines: [[(x: Double, y: Double)]] = []
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(ellipseIn: CGRect(x: 1, y: 1, width: 10, height: 10))
+        for line in lines { path.addLines(line.map { CGPoint(x: $0.x, y: $0.y) }) }
+        return path.applying(CGAffineTransform(scaleX: rect.width / 12, y: rect.height / 12))
     }
 }

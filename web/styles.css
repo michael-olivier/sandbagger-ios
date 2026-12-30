@@ -1,7 +1,7 @@
 /* Colors and text styles come from Figma, as in Sandbagger/Views/Theme.swift. Text is in rem so it follows the browser's text size. */
 @font-face { font-family: Inter; src: url(assets/Inter.ttf) format("truetype"); font-weight: 100 900; font-display: swap; }
 :root {
-  --dark: #112E1C; --green: #215D38; --pressed: #163E25; --hero: #1C4D2F; --lime: #9ECA40; --won: #E1EFC4;
+  --dark: #112E1C; --green: #215D38; --pressed: #163E25; --hero: #1C4D2F; --lime: #9ECA40; --stroke: #25673E; --won: #E1EFC4;
   --highlight: #EBF4D7; --page: #F9F9F9; --soft: #6A6262; --ink: #373737; --black: #191919; --line: #E1E1E1; --gray: #C1C1C1; --error: #92352B; --error-icon: #E05242;
   --safe-top: 62px; --safe-bottom: 22px; --title-top: 46px;
   font: 16px/1.3 Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -121,26 +121,27 @@ b.t1, b.t2, b.t3 { display: block; }
 /* ---- Your match ---- */
 
 .mine-title { font-weight: 700; margin-bottom: -4px; }
-.matchup { gap: 12px; padding: 24px; }
-.state, .standing, .pairing { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.matchup { gap: 24px; padding: 24px; }
+.pairings { display: grid; gap: 16px; }
+.state, .pairing { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .state { font-size: .875rem; color: var(--green); }
-.standing.even { justify-content: center; }
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 12px; font-size: .875rem; line-height: 1.25; white-space: nowrap; }
-.badge.square { border-radius: 4px; font-weight: 500; }
 .badge i { width: 8px; height: 8px; border-radius: 50%; }
 .badge.success { background: var(--highlight); color: #224124; } .badge.success i { background: var(--lime); }
-.badge.error { background: #F8D5D2; color: var(--error); }
 .badge.info { background: #CEE6F6; color: #195278; } .badge.info i { background: #3195D8; }
 .badge.neutral { background: #F0F0F0; color: var(--soft); } .badge.neutral i { background: var(--gray); }
 .opponent { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--black); }
 .opponent.right { flex-direction: row-reverse; text-align: right; }
 .opponent b { font-weight: 600; }
-.opponent .named { gap: 4px; }
 .opponent.right .named { flex-direction: row-reverse; }
-.opponent .given { font-size: .75rem; } .opponent .given i { width: 4px; height: 4px; }
 .photo-of { position: relative; display: flex; }
 .photo-of .avatar + img { position: absolute; bottom: 0; right: 0; } .right .photo-of .avatar + img { right: auto; left: 0; }
-.actions { display: grid; gap: 12px; margin-top: 12px; }
+/* 32 tall, and easier to hit than it looks. */
+.actions { display: flex; flex-wrap: wrap; column-gap: 12px; margin: -8px 0; }
+.small-button { flex: 1; padding: 8px 0; } .small-button.plain { flex: none; }
+.small-button span { display: grid; place-items: center; min-height: 32px; padding: 5px 11px; border: 1px solid var(--green); border-radius: 30px; background: var(--green); color: #fff; font-size: .875rem; font-weight: 500; line-height: 1.25rem; text-align: center; }
+.small-button.plain span { background: #fff; color: var(--black); border-color: var(--line); }
+.small-button:active span { background: var(--pressed); } .small-button.plain:active span { background: var(--line); }
 
 /* ---- Home ---- */
 
@@ -198,16 +199,17 @@ details[open] summary > .icon { transform: rotate(180deg); } details p { padding
 .holes button:last-child { justify-content: flex-end; } .holes .off { visibility: hidden; } .holes button:active, .view-card:active { opacity: .5; }
 .pair { display: grid; gap: 8px; }
 hr { width: calc(100% - 48px); margin: 0 auto; border: 0; border-top: 1px solid var(--line); }
-.golfer { display: flex; align-items: center; min-height: 92px; padding: 12px 17px 12px 25px; background: #fff; border: 1px solid var(--line); border-radius: 24px; }
-.who { flex: 1; min-width: 0; padding-left: 8px; display: grid; gap: 5px; }
-.who b { font-size: 1.125rem; font-weight: 700; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; }
-.named { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.given { flex: none; display: flex; align-items: center; gap: 2px; font-size: 1rem; font-weight: 600; line-height: 1; color: var(--ink); }
-.given i { width: 6px; height: 6px; margin-right: 0; border-radius: 50%; background: var(--lime); }
+.golfer { display: flex; align-items: center; min-height: 92px; padding: 12px 16px 12px 24px; background: #fff; border: 1px solid var(--line); border-radius: 24px; }
+.golfer .avatar { box-shadow: 0 0 0 1px var(--green); }
+.who { flex: 1; min-width: 0; padding-left: 4px; display: grid; gap: 4px; }
+.who b { font-size: 1rem; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
+.named { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.given { flex: none; display: flex; align-items: center; gap: 1px; font-size: .75rem; font-weight: 600; line-height: 1; color: var(--stroke); }
+.given i { width: 4px; height: 4px; border-radius: 50%; background: var(--stroke); }
 .dots { display: flex; gap: 2px; }
-.dots i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--gray); display: grid; place-items: center; }
-.dots .won { border-color: var(--lime); color: var(--lime); } .dots .lost { border-color: var(--error-icon); color: var(--error-icon); }
-.dots .tied { color: var(--gray); } .dots .played { background: var(--gray); }
+.dots i { flex: 0 1 12px; min-width: 0; color: var(--line); } .dots svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.dots .won { color: var(--stroke); } .dots .lost { color: var(--error-icon); }
+.dots .tied, .dots .played { color: var(--gray); } .dots .played svg { fill: currentColor; }
 .step { flex: none; width: 56px; height: 64px; display: grid; place-items: center; }
 .step i { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 8px; background: var(--lime); color: #fff; }
 .step:disabled i { opacity: .35; } .step:active:not(:disabled) i { opacity: .6; }
@@ -266,7 +268,7 @@ output { min-width: 32px; text-align: center; font-size: 2.25rem; font-weight: 7
 .card-title { text-align: center; font-size: 1.125rem; font-weight: 700; }
 .white .content { gap: 24px; padding: 30px 28px 40px; }
 .versus { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; align-items: center; font-size: .75rem; }
-.versus > :nth-child(2n) { text-align: right; justify-content: flex-end; } .versus b { font-weight: 600; } .versus .given { gap: 1.5px; font-size: .75rem; } .versus .given i { width: 4px; height: 4px; }
+.versus > :nth-child(2n) { text-align: right; justify-content: flex-end; } .versus b { font-weight: 600; }
 .table { font-size: .75rem; font-variant-numeric: tabular-nums; overflow-x: auto; scrollbar-width: none; }
 .table > * { min-width: 26em; }
 .line { display: grid; grid-template-columns: 5.17em repeat(9, minmax(0, 1fr)) 2.67em; align-items: center; min-height: 2.67em; border-bottom: 1px solid var(--gray); text-align: center; }
@@ -280,7 +282,7 @@ output { min-width: 32px; text-align: center; font-size: 2.25rem; font-weight: 7
 .correction { white-space: pre-line; }
 .changes, .correction { display: flex; flex-direction: column; gap: 8px; } .changes { gap: 16px; font-size: 1rem; } .correction + .correction { margin-top: 12px; }
 .pencil { display: inline-flex; } .notice .label { font-size: 1.125rem; font-weight: 700; }
-.mark u { width: 4px; height: 4px; border-radius: 50%; background: var(--lime); }
+.mark u { width: 4px; height: 4px; border-radius: 50%; background: var(--stroke); }
 
 /* ---- Splash ---- */
 

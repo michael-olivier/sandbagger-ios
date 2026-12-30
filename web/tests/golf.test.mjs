@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Store, pairings, pointsLabel, profiles } from '../golf.js';
+import { Store, pointsLabel, profiles } from '../golf.js';
 
 const cases = JSON.parse(readFileSync(new URL('fixtures.json', import.meta.url)));
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
@@ -121,18 +121,4 @@ test('submitted cards are locked, and unfinished ones cannot be submitted', () =
   assert.equal(store.submit(tournament, ['p16']), true);
   store.saveHole(tournament, 0, { p16: 9 });
   assert.equal(store.card(tournament, 'p16').strokes[0], 4);
-});
-
-test('holes up needs both pairs, and always agrees with who won', () => {
-  const store = new Store('leagueAndTournament'), week = store.currentWeek, m = store.matchup(week), [a, b] = pairings(m);
-  store.saveHole(week, 0, { [a.home]: 4, [a.away]: 4 });
-  assert.equal(store.holesUp(week, m), null);
-  store.saveHole(week, 0, { [b.home]: 4, [b.away]: 5 });
-  assert.equal(store.holesUp(week, m), 1);
-  store.saveHole(week, 0, { [a.home]: 5 });
-  assert.equal(store.holesUp(week, m), 0);
-  for (const w of store.weeks) for (const x of w.matchups) {
-    const r = store.result(w, x);
-    if (r) assert.equal(Math.sign(store.holesUp(w, x)), Math.sign(r.homePoints - r.awayPoints));
-  }
 });

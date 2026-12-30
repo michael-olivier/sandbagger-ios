@@ -447,12 +447,6 @@ export class Store {
       return difference < 0 ? 'won' : difference > 0 ? 'lost' : 'tied';
     });
   }
-  /** Holes the home team has won minus holes it has lost, over both pairs. Null until both pairs have a hole to compare. */
-  holesUp(event, matchup) {
-    const pairs = pairings(matchup).map(p => this.outcomes(event, p.home));
-    if (!pairs.every(o => o.some(x => x === 'won' || x === 'lost' || x === 'tied'))) return null;
-    return sum(pairs.flat().map(o => (o === 'won' ? 1 : o === 'lost' ? -1 : 0)));
-  }
   isSubstitute(event, id) { return Object.values(this.substitutions[event.id] ?? {}).includes(id); }
   /** One point for each pair of golfers and one for the teams, or null until all four have submitted. `undoing` works out how it stood before some changes, listed oldest first. */
   result(event, matchup, undoing = []) {

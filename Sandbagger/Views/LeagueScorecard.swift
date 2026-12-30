@@ -76,9 +76,9 @@ struct LeagueScorecard: View {
                 let showsStrokes = event.format == .matchPlay
                 HStack(spacing: 6) {
                     Text(nameAndHandicap(pair.home))
-                    if showsStrokes { StrokeDots(count: home, name: store.player(pair.home).firstName, isSmall: true) }
+                    if showsStrokes { StrokeDots(count: home, name: store.player(pair.home).firstName) }
                     Spacer(minLength: 12)
-                    if showsStrokes { StrokeDots(count: away, name: store.player(pair.away).firstName, isSmall: true) }
+                    if showsStrokes { StrokeDots(count: away, name: store.player(pair.away).firstName) }
                     Text(nameAndHandicap(pair.away)).multilineTextAlignment(.trailing)
                 }
                 .accessibilityElement(children: .ignore)
@@ -163,7 +163,7 @@ struct LeagueScorecard: View {
 
     private func dots(_ count: Int) -> some View {
         HStack(spacing: 2 * unit) {
-            ForEach(0..<count, id: \.self) { _ in Circle().fill(Color.brandLime).frame(width: 4 * unit, height: 4 * unit) }
+            ForEach(0..<count, id: \.self) { _ in Circle().fill(Color.strokeGreen).frame(width: 4 * unit, height: 4 * unit) }
         }
         .frame(height: 4 * unit)
     }
