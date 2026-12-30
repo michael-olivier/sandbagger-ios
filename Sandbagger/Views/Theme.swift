@@ -49,8 +49,6 @@ extension Color {
     static let brandDark = primary900
     /// Main buttons, links and anything selected.
     static let brandGreen = primary500
-    /// The next event on Home.
-    static let heroGreen = primary700
     /// Date blocks and the + and \u{2212} buttons.
     static let brandLime = secondary400
     /// Handicap strokes, and holes won while scoring.

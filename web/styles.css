@@ -1,7 +1,7 @@
 /* Colors and text styles come from Figma, as in Sandbagger/Views/Theme.swift. Text is in rem so it follows the browser's text size. */
 @font-face { font-family: Inter; src: url(assets/Inter.ttf) format("truetype"); font-weight: 100 900; font-display: swap; }
 :root {
-  --dark: #112E1C; --green: #215D38; --pressed: #163E25; --hero: #1C4D2F; --lime: #9ECA40; --stroke: #25673E; --won: #E1EFC4;
+  --dark: #112E1C; --green: #215D38; --pressed: #163E25; --lime: #9ECA40; --stroke: #25673E; --won: #E1EFC4;
   --highlight: #EBF4D7; --page: #F9F9F9; --soft: #6A6262; --ink: #373737; --black: #191919; --line: #E1E1E1; --gray: #C1C1C1; --error: #92352B; --error-icon: #E05242;
   --safe-top: 62px; --safe-bottom: 22px; --title-top: 46px;
   font: 16px/1.3 Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -157,10 +157,9 @@ b.t1, b.t2, b.t3 { display: block; }
 .heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: -8px; }
 .heading h2 { font-size: 1rem; font-weight: 700; }
 .heading button { min-height: 48px; padding-left: 24px; color: var(--soft); }
-.next { flex: none; overflow: hidden; border-radius: 24px; background: var(--hero); color: #fff; }
-.photo { position: relative; height: 212px; isolation: isolate; background: url(assets/course.jpg) center / cover; }
-.photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: multiply; }
-.photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(102 102 102 / .35), #000); mix-blend-mode: multiply; }
+.next { position: relative; isolation: isolate; flex: none; overflow: hidden; border-radius: 24px; background: var(--green); color: #fff; }
+.next canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.photo { height: 212px; background: url(assets/course.jpg) center / cover; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
 .about-next { display: grid; gap: 10px; padding: 24px; }
 .on-card { width: 100%; padding: 10px 0; }
 .on-card span { display: grid; place-items: center; min-height: 40px; border-radius: 30px; background: #fff; color: var(--black); font-size: 1rem; font-weight: 500; }

@@ -23,12 +23,12 @@ struct NextEventCard: View {
             .padding(24)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.heroGreen)
+        .background { CardGradient() }
         .clipShape(.rect(cornerRadius: 24))
     }
 }
 
-/// STAND-IN picture, used for every course until there are real ones. The fade is part of the design.
+/// STAND-IN picture, used for every course until there are real ones. It fades into the card behind it.
 struct CoursePhoto: View {
     let height: CGFloat
 
@@ -37,15 +37,8 @@ struct CoursePhoto: View {
             .frame(height: height)
             .frame(maxWidth: .infinity)
             .overlay { Image("CoursePhoto").resizable().scaledToFill() }
-            .overlay { MoireLines() }
-            .overlay {
-                LinearGradient(
-                    colors: [Color(red: 0.4, green: 0.4, blue: 0.4).opacity(0.35), .black],
-                    startPoint: .top, endPoint: .bottom)
-                    .blendMode(.multiply)
-            }
-            .compositingGroup()
             .clipped()
+            .mask { LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom) }
             .accessibilityHidden(true)
     }
 }

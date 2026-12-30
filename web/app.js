@@ -236,7 +236,7 @@ function stats() {
     ${stat('NEXT ROUND', 'clock', next ? (isToday ? 'Today' : `${fmt({ weekday: 'short' })(next.date)}.`) : '–', next ? dayMonth(next.date) : 'None yet')}</div>`;
 }
 
-const nextCard = e => `<article class="next"><div class="photo" aria-hidden="true"><canvas></canvas></div><div class="about-next">
+const nextCard = e => `<article class="next"><canvas aria-hidden="true"></canvas><div class="photo" aria-hidden="true"></div><div class="about-next">
   <p class="headline">${esc(kindLabel(e))}</p><h2>${esc(store.title(e))}</h2><p>${clock(e.date)} • ${longDay(e.date)}<br>${e.course.name}, ${e.holeCount} holes</p>${eventAction(e, true)}</div></article>`;
 
 /** Start, resume or see the event, whichever fits right now. */
@@ -267,28 +267,34 @@ function joinCards() {
     + card(`<h2>Already have a league code?</h2>${button('Enter My Code', 'connect', '', { plain: true })}`);
 }
 
-/** The shimmer over the course photo: 40 straight lines and 40 rippled ones. Same settings as the app's `Moire`. */
-function drawMoire(canvas) {
-  const { clientWidth: w, clientHeight: h } = canvas, scale = Math.max(2, devicePixelRatio), gap = h / 40;
+/** The gradient mesh behind the next event: place on the card and color, as in Figma. Same as the app's `CardGradient`. */
+const cardSpots = [
+  [0.17, 0.15, 0xE1, 0xEF, 0xC4], // Pale Green
+  [0.6943, 0.1538, 0x9E, 0xCA, 0x40], // Lime
+  [0.85, 0.44, 0x8E, 0xB6, 0x3A], // Leaf
+  [0.4165, 0.5466, 0x7E, 0xA2, 0x33], // Olive
+  [0.19, 0.79, 0x25, 0x67, 0x3E], // Forest
+  [0.84, 0.86, 0x21, 0x5D, 0x38], // Deep Forest
+];
+/** The nearest colors count the most. */
+function drawCardGradient(canvas) {
+  const { clientWidth: w, clientHeight: h } = canvas;
   if (!w || canvas.dataset.size === `${w}x${h}`) return;
   canvas.dataset.size = `${w}x${h}`;
-  canvas.width = w * scale; canvas.height = h * scale;
-  const c = canvas.getContext('2d');
-  c.scale(scale, scale);
-  c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
-  c.globalCompositeOperation = 'multiply';
-  c.strokeStyle = 'rgb(173 173 173)'; c.lineWidth = gap / 2;
-  for (const isRippled of [false, true]) {
-    c.beginPath();
-    for (let line = -3; line < 43; line++) {
-      const base = (line + 0.5) * gap;
-      for (let x = 0; x <= w + 3; x += 3) {
-        const y = base + (isRippled ? Math.sin(Math.hypot(x - w / 2, base - h / 2) / (w * 0.3) * 2 * Math.PI) * gap * 1.5 : 0);
-        x ? c.lineTo(x, y) : c.moveTo(x, y);
-      }
+  // A quarter of the size is enough. The browser smooths it when it stretches.
+  const columns = canvas.width = Math.ceil(w / 4), rows = canvas.height = Math.ceil(h / 4);
+  const c = canvas.getContext('2d'), image = c.createImageData(columns, rows);
+  for (let i = 0; i < columns * rows; i++) {
+    const x = (i % columns + 0.5) / columns, y = (Math.floor(i / columns) + 0.5) / rows, sum = [0, 0, 0];
+    let total = 0;
+    for (const [px, py, ...rgb] of cardSpots) {
+      const weight = 1 / Math.max(Math.hypot((x - px) * w, (y - py) * h), 1) ** 3;
+      rgb.forEach((v, k) => sum[k] += weight * v);
+      total += weight;
     }
-    c.stroke();
+    image.data.set([...sum.map(v => v / total), 255], i * 4);
   }
+  c.putImageData(image, 0, 0);
 }
 
 // MARK: League and tournaments
@@ -628,7 +634,7 @@ function render() {
   // Only the front layer can be reached.
   const front = state.alert ? 'alert' : state.sheet ? 'sheet' : state.cover ? 'cover' : null;
   for (const [name, el] of Object.entries(layers)) el.inert = front ? name !== front : name === 'tabs' && !!state.search;
-  document.querySelectorAll('.photo canvas').forEach(drawMoire);
+  document.querySelectorAll('.next canvas').forEach(drawCardGradient);
   if (focus && !document.contains(active)) document.querySelector(focus)?.focus({ preventScroll: true });
   holdHistory();
 }
