@@ -543,6 +543,28 @@ struct LeagueStoreTests {
         #expect(played(store) == 4)
     }
 
+    @Test func holesUpDecidesTheTeamPoint() throws {
+        let store = LeagueStore(fileURL: .temporaryDirectory.appending(path: "\(UUID().uuidString)/cards.json"))
+        let week = store.currentWeek, matchup = try #require(week.matchup(for: "p0"))
+        #expect(store.holesUp(in: matchup, event: week) == nil)
+        // One pair alone says nothing about the teams.
+        store.saveHole(0, strokes: [matchup.pairings[0].home: 4, matchup.pairings[0].away: 4], event: week)
+        #expect(store.holesUp(in: matchup, event: week) == nil)
+        // Nobody gets a stroke on hole 1.
+        store.saveHole(0, strokes: [matchup.pairings[1].home: 4, matchup.pairings[1].away: 5], event: week)
+        #expect(store.holesUp(in: matchup, event: week) == 1)
+        store.saveHole(0, strokes: [matchup.pairings[0].home: 5], event: week)
+        #expect(store.holesUp(in: matchup, event: week) == 0)
+        // In finished matches it always agrees with who won.
+        for week in store.weeks {
+            for matchup in week.matchups {
+                guard let result = store.result(of: matchup, in: week) else { continue }
+                let lead = try #require(store.holesUp(in: matchup, event: week))
+                #expect(lead.signum() == Int((result.homePoints - result.awayPoints).rounded(.awayFromZero)).signum())
+            }
+        }
+    }
+
     @Test func greetingFollowsTheClock() {
         func text(_ hour: Int) -> String {
             Greeting.text(at: Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: .now)!)

@@ -307,11 +307,35 @@ const absentCount = () => Object.keys(store.substitutions[store.currentWeek.id] 
 /** A card that opens another page. */
 const linkRow = (page, title, detail) => `<button class="card row" ${act('push', page)}><span><b class="t3">${esc(title)}</b><span class="soft">${detail}</span></span>${icon('forward', 20, 3)}</button>`;
 
-/** This golfer's own match, until every score is in. */
+/** This golfer's match from first tee to final result: how it stands, who plays whom, and what to do next. */
 function thisWeek() {
-  const e = store.currentWeek;
-  if (!store.playsInLeague || store.status(e).is === 'done') return '';
-  return card(`<div><p class="headline soft">Your match this week</p><h2>${esc(store.title(e))}</h2><p>${clock(e.date)} • ${longDay(e.date)}</p></div>${eventAction(e)}`);
+  const e = store.currentWeek, m = store.playsInLeague && store.matchup(e);
+  if (!m) return '';
+  const status = store.status(e), isDone = status.is === 'done', r = store.result(e, m), lead = store.holesUp(e, m);
+  const badge = (text, kind) => `<span class="badge ${kind}"><i></i>${text}</span>`, score = (text, kind) => `<span class="badge square ${kind}">${text}</span>`;
+  const day = fmt({ weekday: 'short', month: 'short', day: 'numeric' })(e.date), hole = holesOf(e).findIndex(h => h.number === status.nextHole);
+  const [stage, place] = {
+    done: () => [badge('Complete', 'info'), day],
+    underway: () => [badge('Live', 'success'), hole < 0 ? 'Every hole is scored' : `Hole ${status.nextHole} • ${parLabel({ event: e, ids: status.playerIDs }, hole)}`],
+    ready: () => [badge(status.playerIDs.includes(store.userID) ? 'Not started' : 'Waiting for scores', 'neutral'), `${day} • ${clock(e.date)}`],
+  }[status.is]();
+  const best = r && Math.max(r.homePoints, r.awayPoints), least = r && Math.min(r.homePoints, r.awayPoints);
+  const note = status.is === 'underway' ? "You're keeping score" : !r ? '' : best === least ? `Tied, ${pointsLabel(best)} points each`
+    : `${r.homePoints > r.awayPoints ? m.home.name : m.away.name} won, ${pointsLabel(best)} points to ${pointsLabel(least)}`;
+  // Holes up, on the side of the team that leads. The other side says LOST once the match is over.
+  const up = score(`${Math.abs(lead)}UP`, 'success'), lost = isDone ? score('LOST', 'error') : '<span></span>', count = `${Math.abs(lead)} ${Math.abs(lead) === 1 ? 'hole' : 'holes'} up`;
+  const standing = lead == null ? '' : lead === 0 ? `<div class="standing even" role="img" aria-label="The teams are even">${score('EVEN', 'neutral')}</div>`
+    : `<div class="standing" role="img" aria-label="${(lead > 0 ? m.home : m.away).name} ${isDone ? 'finished' : 'are'} ${count}">${lead > 0 ? up + lost : lost + up}</div>`;
+  const golfer = (id, side) => {
+    const isSub = store.isSubstitute(e, id), index = store.index(id).toFixed(1);
+    return `<div class="opponent ${side}"><span class="photo-of">${avatar(id, 36)}${isSub ? '<img src="assets/substitute.svg" width="14" height="14" alt="">' : ''}</span><div><div class="named"><b>${esc(first(id))}</b>${strokeDots(id, store.strokesReceived(e, id).reduce((a, b) => a + b, 0))}</div><p class="sub soft">${isSub ? `Substitute, ${index}` : `${index} handicap`}</p></div></div>`;
+  };
+  const hasScores = inMatch(m).some(id => store.card(e, id).strokes.some(x => x != null));
+  return `<h2 class="t3 mine-title">Your match this week</h2><article class="card matchup">
+    <div class="state">${stage}<span>${place}</span></div>
+    <div class="center"><h2>${m.home.name} vs. ${m.away.name}</h2>${note ? `<p class="sub soft">${note}</p>` : ''}</div>
+    ${standing}${pairings(m).map(p => `<div class="pairing">${golfer(p.home, 'left')}${golfer(p.away, 'right')}</div>`).join('')}
+    <div class="actions">${isDone ? '' : eventAction(e)}${hasScores ? button('View Scorecard', 'matchCard', '', { plain: !isDone }) : ''}</div></article>`;
 }
 
 /** The week on screen, with a button on each side to move through the season. */
@@ -768,6 +792,7 @@ const actions = {
   connectStep: step => { state.sheet.step = step; },
   rules: () => openSheet({ name: 'rules', event: session().event ?? eventByID(session().id) }),
   scorecard: () => openSheet({ name: 'scorecard', session: session() }),
+  matchCard: () => openSheet({ name: 'scorecard', session: { event: store.currentWeek, ids: [store.userID] } }),
   profile: id => { if (id !== store.profile?.id) start(new Store(id, { storage })); else state.sheet = null; },
   startOver: () => {
     const name = store.me.firstName;

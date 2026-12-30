@@ -118,6 +118,30 @@ b.t1, b.t2, b.t3 { display: block; }
 .glass { min-height: 44px; padding: 0 16px; border-radius: 22px; background: #fff; color: #000; font-weight: 600; box-shadow: 0 2px 14px rgb(0 0 0 / .09); }
 .glass.round { width: 44px; padding: 0; display: grid; place-items: center; }
 
+/* ---- Your match ---- */
+
+.mine-title { font-weight: 700; margin-bottom: -4px; }
+.matchup { gap: 12px; padding: 24px; }
+.state, .standing, .pairing { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.state { font-size: .875rem; color: var(--green); }
+.standing.even { justify-content: center; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 12px; font-size: .875rem; line-height: 1.25; white-space: nowrap; }
+.badge.square { border-radius: 4px; font-weight: 500; }
+.badge i { width: 8px; height: 8px; border-radius: 50%; }
+.badge.success { background: var(--highlight); color: #224124; } .badge.success i { background: var(--lime); }
+.badge.error { background: #F8D5D2; color: var(--error); }
+.badge.info { background: #CEE6F6; color: #195278; } .badge.info i { background: #3195D8; }
+.badge.neutral { background: #F0F0F0; color: var(--soft); } .badge.neutral i { background: var(--gray); }
+.opponent { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--black); }
+.opponent.right { flex-direction: row-reverse; text-align: right; }
+.opponent b { font-weight: 600; }
+.opponent .named { gap: 4px; }
+.opponent.right .named { flex-direction: row-reverse; }
+.opponent .given { font-size: .75rem; } .opponent .given i { width: 4px; height: 4px; }
+.photo-of { position: relative; display: flex; }
+.photo-of .avatar + img { position: absolute; bottom: 0; right: 0; } .right .photo-of .avatar + img { right: auto; left: 0; }
+.actions { display: grid; gap: 12px; margin-top: 12px; }
+
 /* ---- Home ---- */
 
 .welcome { display: flex; align-items: center; gap: 12px; min-height: 60px; width: 100%; }

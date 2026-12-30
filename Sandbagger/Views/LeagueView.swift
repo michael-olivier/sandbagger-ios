@@ -21,7 +21,10 @@ struct LeagueView: View {
             Page {
                 if store.isInLeague {
                     Text(store.league.name).font(.body1)
-                    if let match = store.myWeek, store.status(of: match) != .done { thisWeek(match) }
+                    if let week = store.myWeek, let matchup = week.matchup(for: store.currentUserID) {
+                        Text("Your match this week").font(.body1Bold).accessibilityAddTraits(.isHeader).padding(.bottom, -4)
+                        MatchupCard(event: week, matchup: matchup) { onScore(week) }
+                    }
                     if store.playsInLeague, let substitute = store.substitute(for: store.currentUserID) {
                         Label("\(substitute.name) is playing for you this week", systemImage: "info.circle.fill").font(.body2Bold).card()
                     }
@@ -57,20 +60,6 @@ struct LeagueView: View {
                 }
             }
         }
-    }
-
-    /// This golfer's own match, until every score is in.
-    private func thisWeek(_ match: Event) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Your match this week").font(.body2Bold).foregroundStyle(.softText)
-                Text(store.title(of: match)).font(.heading3)
-                Text("\(match.date.formatted(.dateTime.hour().minute())) \u{2022} \(match.date.formatted(.dateTime.weekday(.wide).month().day()))").font(.body2)
-            }
-            .accessibilityElement(children: .combine)
-            EventAction(event: match) { onScore(match) }
-        }
-        .card()
     }
 
     // MARK: Week

@@ -255,5 +255,11 @@ extension Event {
     }
     var courseAndHoles: String { "\(course.name), \(holeCount) holes" }
     var holesLabel: String { holeCount == 9 ? (isBackNine ? "Back 9" : "Front 9") : "\(holeCount) holes" }
+    /// "Par 4", or both when men's and women's par differ and the group plays both.
+    func parLabel(_ hole: Int, for players: [Player]) -> String {
+        let pars = [Tees.mens, .womens].filter { tees in players.contains { $0.tees == tees } }.map { (tees: $0, par: holes[hole].played(from: $0).par) }
+        if Set(pars.map(\.par)).count <= 1 { return "Par \(pars.first?.par ?? holes[hole].par)" }
+        return "Par " + pars.map { "\($0.par) (\($0.tees.letter))" }.joined(separator: ", ")
+    }
     var shortFacts: String { "\(holesLabel) • \(sideGame ?? course.name)" }
 }

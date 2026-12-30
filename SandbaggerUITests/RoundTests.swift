@@ -96,6 +96,14 @@ final class RoundTests: XCTestCase {
         app.tabBars.buttons["League"].tap()
         XCTAssertTrue(app.staticTexts["Team matches"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Waiting for scores from Michael, Sarah, Carlos, and Megan"].exists)
+        // The match card stays, now with the final result and the scorecard.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Complete'")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["Resume at Hole 3, Week 4"].exists)
+        capture(app, "match-complete")
+        app.buttons["View Scorecard"].tap()
+        XCTAssertTrue(michael.waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        XCTAssertTrue(michael.waitForNonExistence(timeout: 5))
         app.staticTexts["How the points were won"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Carlos won 3 holes and Michael won 1. 1 point."].waitForExistence(timeout: 5))
         capture(app, "week")
@@ -398,6 +406,15 @@ final class RoundTests: XCTestCase {
         capture(app, "substitute-scorecard")
         app.buttons["Close"].tap()
         finishLater(app, "Back")
+
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Live'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["You're keeping score"].exists)
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "match-live")
+        app.buttons["View Scorecard"].tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Close"].waitForNonExistence(timeout: 5))
 
         // The place can't change hands once there are scores.
         app.buttons["Manage League"].tap()

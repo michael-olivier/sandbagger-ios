@@ -30,13 +30,8 @@ struct ScoreEntryView: View {
     private func par(_ id: String, at index: Int? = nil) -> Int {
         event.holes(for: store.player(id))[index ?? hole].par
     }
-    /// "Par 4", or both when men's and women's par differ and the group plays both.
     private func parLabel(_ index: Int) -> String {
-        let pars = [Tees.mens, .womens].compactMap { tees in
-            session.playerIDs.first { store.player($0).tees == tees }.map { (tees, par($0, at: index)) }
-        }
-        if Set(pars.map(\.1)).count <= 1 { return "Par \(pars.first?.1 ?? event.holes[index].par)" }
-        return "Par " + pars.map { "\($0.1) (\($0.0.letter))" }.joined(separator: ", ")
+        event.parLabel(index, for: session.playerIDs.map(store.player))
     }
     private var cards: [Scorecard] { session.playerIDs.map { store.card(event: event, playerID: $0) } }
     private var unsavedHoles: [Int] {

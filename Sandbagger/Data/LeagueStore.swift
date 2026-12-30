@@ -214,6 +214,7 @@ final class LeagueStore {
     func golferReplaced(by substituteID: String) -> String? {
         substitutions[currentWeek.id]?.first { $0.value == substituteID }?.key
     }
+    func isSubstitute(_ playerID: String, in event: Event) -> Bool { substitutions[event.id]?.values.contains(playerID) == true }
     /// Who is filling in for this golfer this week.
     func substitute(for playerID: String) -> Player? { substitutions[currentWeek.id]?[playerID].map(player) }
 
@@ -377,6 +378,15 @@ final class LeagueStore {
             against: opponent.map { card(event: event, playerID: $0).strokes },
             myStrokes: strokesReceived(by: playerID, in: event),
             theirStrokes: opponent.map { strokesReceived(by: $0, in: event) } ?? [])
+    }
+
+    /// Holes the home team has won minus holes it has lost, over both pairs: the count that decides the team point.
+    /// `nil` until both pairs have a hole to compare, and in formats that don't count holes.
+    func holesUp(in matchup: Matchup, event: Event) -> Int? {
+        guard event.format == .matchPlay else { return nil }
+        let pairs = matchup.pairings.map { outcomes(for: $0.home, in: event) }
+        guard pairs.allSatisfy({ $0.contains { [.won, .lost, .tied].contains($0) } }) else { return nil }
+        return pairs.joined().reduce(0) { $0 + ($1 == .won ? 1 : $1 == .lost ? -1 : 0) }
     }
 
     /// Handicap strokes this golfer gets from their league opponent, hole by hole.
