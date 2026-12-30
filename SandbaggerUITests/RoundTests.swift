@@ -558,8 +558,19 @@ final class RoundTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Back 9"].exists)
         XCTAssertFalse(app.buttons["Start Round, Week 5"].exists)
         capture(app, "event-details")
-        app.swipeUp()
+        // The rules wait on one sheet, below who is playing.
+        let rules = app.staticTexts["How match play works"], details = app.buttons["View Details"]
+        XCTAssertFalse(rules.exists)
+        for _ in 0..<3 where !details.isHittable { app.swipeUp() }
         capture(app, "event-details-2")
+        details.tap()
+        XCTAssertTrue(app.staticTexts["Handicap strokes"].waitForExistence(timeout: 5))
+        XCTAssertTrue(rules.exists)
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "event-details-sheet")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(rules.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(details.isHittable)
     }
 
     @MainActor func testLargeTextKeepsHomeUsable() {
@@ -571,6 +582,17 @@ final class RoundTests: XCTestCase {
         for _ in 0..<3 where !row(app, "Sandbagger Classic").isHittable { app.swipeUp() }
         capture(app, "large-home-3")
         XCTAssertTrue(row(app, "Sandbagger Classic").isHittable)
+
+        // A tournament's rules are on one sheet, below its players.
+        row(app, "Sandbagger Classic").tap()
+        let details = app.buttons["View Details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !details.isHittable { app.swipeUp(velocity: .fast) }
+        capture(app, "large-tournament-details")
+        details.tap()
+        XCTAssertTrue(app.staticTexts["How the tournament works"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-tournament-sheet")
     }
 
     @MainActor func testConnectingToALeague() {

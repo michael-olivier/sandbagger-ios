@@ -170,11 +170,12 @@ struct UpcomingView: View {
     }
 }
 
-/// One event in full: when, where, who and the rules.
+/// One event in full: when, where and who. The rules are one tap away.
 struct EventDetailView: View {
     let event: Event
     let onPlay: () -> Void
     @Environment(LeagueStore.self) private var store
+    @State private var isShowingDetails = false
 
     var body: some View {
         Page {
@@ -194,14 +195,17 @@ struct EventDetailView: View {
             }
             if let matchup = event.matchup(for: store.currentUserID) {
                 ForEach([matchup.home, matchup.away]) { group($0.name, $0.playerIDs, matchup: matchup) }
-                if event.format == .matchPlay { StrokeNotes(event: event, matchup: matchup) }
             } else {
                 group("Players", event.playerIDs)
             }
-            RulesList(event: event)
+            Button("View Details") { isShowingDetails = true }
+                .buttonStyle(BigButtonStyle(isPrimary: false))
         }
         .navigationTitle(event.name)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $isShowingDetails) {
+            RulesSheet(event: event, title: "Details", matchup: event.matchup(for: store.currentUserID))
+        }
     }
 
     private func group(_ title: String, _ playerIDs: [String], matchup: Matchup? = nil) -> some View {

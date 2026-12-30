@@ -87,20 +87,26 @@ struct RulesList: View {
     }
 }
 
-/// The same rules, opened from the scoring screen.
+/// All the rules in one place, opened from the scoring screen or an event's page.
 struct RulesSheet: View {
     let event: Event
+    var title = "Rules"
+    /// Starts with who gets handicap strokes in this match.
+    var matchup: Matchup?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            Page { RulesList(event: event) }
-                .navigationTitle("Rules")
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { dismiss() }.font(.body2Bold)
-                    }
+            Page {
+                if let matchup, event.format == .matchPlay { StrokeNotes(event: event, matchup: matchup) }
+                RulesList(event: event)
+            }
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }.font(.body2Bold)
                 }
+            }
         }
     }
 }

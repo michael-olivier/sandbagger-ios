@@ -114,8 +114,8 @@ const views = {
     return titled(e.name, `<div class="facts"><p class="headline soft">${esc(kindLabel(e))}</p><h2 class="t1">${esc(store.title(e))}</h2>
         <p>${clock(e.date)} • ${longDay(e.date)}</p><p>${e.course.name}, ${e.holeCount} holes</p>${e.holeCount === 9 ? `<p>${holesLabel(e)}</p>` : ''}${e.sideGame ? `<p>${esc(e.sideGame)}</p>` : ''}</div>
       ${isOpenForScoring(e) ? eventAction(e) : label(info(20), 'You can enter scores on the day of the round.')}
-      ${m ? [m.home, m.away].map(t => group(t.name, t.playerIDs)).join('') + card(`<h2>Handicap strokes</h2>${store.strokeNotes(e, m).map(n => `<p class="t3">${esc(n)}</p>`).join('')}`) : group('Players', e.playerIDs)}
-      ${rules(e)}`, { back: true, large: false });
+      ${m ? [m.home, m.away].map(t => group(t.name, t.playerIDs)).join('') : group('Players', e.playerIDs)}
+      ${button('View Details', 'details', e.id, { plain: true })}`, { back: true, large: false });
   },
   league: () => {
     if (!store.isInLeague) return titled('League', `<h2>You're not in a league yet</h2>${joinCards()}`);
@@ -558,6 +558,11 @@ const sheets = {
     body: `<p class="t3">Finish later keeps every score. You can pick up at the same hole.</p>${button('Keep Scoring', 'back')}${button('Finish Later', 'finishLater', '', { plain: true })}<button class="erase" ${act('deleteScores')}>Delete These Scores</button>`,
   }),
   rules: ({ event }) => ({ title: 'Rules', right: 'Done', large: true, body: rules(event) }),
+  /** From an event's page: who gets handicap strokes in this match, then the rules. */
+  details: ({ event: e }) => {
+    const m = store.matchup(e);
+    return { title: 'Details', right: 'Done', large: true, body: (m ? card(`<h2>Handicap strokes</h2>${store.strokeNotes(e, m).map(n => `<p class="t3">${esc(n)}</p>`).join('')}`) : '') + rules(e) };
+  },
   player: ({ id }) => ({ title: store.player(id).name, right: 'Done', large: true, body: playerDetail(id) }),
   profiles: () => ({
     title: 'Demo Profiles', right: 'Done',
@@ -797,6 +802,7 @@ const actions = {
   profiles: () => openSheet({ name: 'profiles' }),
   connect: () => openSheet({ name: 'connect', step: 'code' }),
   connectStep: step => { state.sheet.step = step; },
+  details: id => openSheet({ name: 'details', event: eventByID(id) }),
   rules: () => openSheet({ name: 'rules', event: session().event ?? eventByID(session().id) }),
   scorecard: () => openSheet({ name: 'scorecard', session: session() }),
   matchCard: () => openSheet({ name: 'scorecard', session: { event: store.currentWeek, ids: [store.userID] } }),
