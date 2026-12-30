@@ -48,6 +48,8 @@ struct RootView: View {
     @State private var pagePicture: UIImage?
     /// What is open in the League tab. A match being scored stays open while looking at other tabs.
     @State private var leaguePages: [LeaguePage] = []
+    /// The tournament on screen. `nil` means the nearest one.
+    @State private var tournamentID: String?
     /// Where to go back to when scoring stops.
     @State private var scoredFrom = Section.home
 
@@ -86,11 +88,12 @@ struct RootView: View {
                     leaguePages = []
                 }
             }
-            Tab("Tournaments", image: "TabIcons/tournaments", value: .tournaments) { TournamentsView() }
+            Tab("Tournaments", image: "TabIcons/tournaments", value: .tournaments) { TournamentsView(eventID: $tournamentID) }
             Tab("Settings", image: "TabIcons/settings", value: .settings) { SettingsView() }
             // The search role gives it its own round button. Tapping it slides the tabs left to make room for the field.
             Tab("Search", image: "TabIcons/search", value: .search, role: .search) {
-                SearchView(pagePicture: pagePicture, isOpen: section == .search) {
+                SearchView(pagePicture: pagePicture, isOpen: section == .search) { event in
+                    tournamentID = event.id
                     section = .tournaments
                 } onClose: {
                     section = previous

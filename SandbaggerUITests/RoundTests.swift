@@ -177,8 +177,10 @@ final class RoundTests: XCTestCase {
         XCTAssertTrue(standings.waitForExistence(timeout: 5))
         openSearch(app)
         field.typeText("classic")
-        app.buttons["Sandbagger Classic, Tournament"].tap()
-        XCTAssertTrue(app.staticTexts["Rank by"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sandbagger Classic, Tournament"].waitForExistence(timeout: 5))
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "kids")
+        app.buttons["Fore the Kids, Fundraiser Tournament"].tap()
+        XCTAssertTrue(app.staticTexts["The Fairway Four"].waitForExistence(timeout: 5))
     }
 
     @MainActor func testCasualRoundCanBeResumedAndFinished() {
@@ -293,6 +295,101 @@ final class RoundTests: XCTestCase {
         app.alerts.buttons["Start Over"].tap()
         XCTAssertTrue(classic.waitForExistence(timeout: 5))
         XCTAssertFalse(resume.exists)
+    }
+
+    @MainActor func testNetTournament() {
+        let app = launch("-skipSplash")
+        app.tabBars.buttons["Tournaments"].tap()
+        XCTAssertTrue(app.buttons["Start Round, Sandbagger Classic"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Gross"].exists)
+        capture(app, "net-round")
+        app.buttons["Leaderboard"].tap()
+        let leader = app.buttons.matching(NSPredicate(format: "label CONTAINS ' handicap' AND label ENDSWITH ' net'")).firstMatch
+        XCTAssertTrue(leader.waitForExistence(timeout: 5))
+        capture(app, "net-leaders")
+        leader.tap()
+        XCTAssertTrue(app.staticTexts["Scorecard"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "net-golfer")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Players"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
+        app.buttons["Players"].tap()
+        XCTAssertTrue(app.staticTexts["15 Players"].waitForExistence(timeout: 5))
+        capture(app, "net-players")
+        for _ in 0..<6 where !app.buttons["Contact Director"].isHittable { app.swipeUp() }
+        app.buttons["Contact Director"].tap()
+        XCTAssertTrue(app.staticTexts["Your message goes to Pat Morgan, the tournament director, by text message."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Schedule a makeup"].exists)
+    }
+
+    @MainActor func testFundraiserTeamRound() {
+        let app = launch("-skipSplash")
+        app.tabBars.buttons["Tournaments"].tap()
+        app.buttons["Next tournament"].tap()
+        let start = app.buttons["Start Round, Fore the Kids"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        capture(app, "team-round")
+        start.tap()
+        XCTAssertTrue(app.buttons["Go to Hole 2"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
+        app.buttons["One less stroke for Michael Olivier"].tap()
+        capture(app, "team-entry")
+        for hole in 2...18 { app.buttons["Go to Hole \(hole)"].tap() }
+        app.buttons["Review Scores"].tap()
+        XCTAssertTrue(app.staticTexts["Check your scores"].waitForExistence(timeout: 5))
+        capture(app, "team-review")
+        app.buttons["Submit final scores"].tap()
+        app.alerts.buttons["Submit"].tap()
+        let card = app.buttons["View Scorecard"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "team-done")
+        app.buttons["Leaderboard"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'The Fairway Four'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        capture(app, "team-leaders")
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Scorecard"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "team-sheet")
+        app.swipeUp()
+        capture(app, "team-sheet-2")
+        app.buttons["Close"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["Players"].tap()
+        XCTAssertTrue(app.staticTexts["Your team"].waitForExistence(timeout: 5))
+        capture(app, "team-players")
+        for _ in 0..<8 where !app.buttons["Tournament Rules"].isHittable { app.swipeUp() }
+        app.buttons["Tournament Rules"].tap()
+        XCTAssertTrue(app.staticTexts["How the fundraiser works"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "team-rules")
+    }
+
+    @MainActor func testLargeTextKeepsTournamentsUsable() {
+        let app = launch("-skipSplash", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        app.tabBars.buttons["Tournaments"].tap()
+        let next = app.buttons["Next tournament"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !next.isHittable { app.swipeUp() }
+        next.tap()
+        capture(app, "large-team")
+        let start = app.buttons["Start Round, Fore the Kids"]
+        for _ in 0..<8 where !start.isHittable { app.swipeUp() }
+        capture(app, "large-team-2")
+        XCTAssertTrue(start.isHittable)
+        for _ in 0..<10 where !app.buttons["Leaderboard"].isHittable { app.swipeDown() }
+        app.buttons["Leaderboard"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sand Trap Cafe'")).firstMatch
+        for _ in 0..<8 where !row.isHittable { app.swipeUp() }
+        capture(app, "large-team-leaders")
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Scorecard"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "large-team-sheet")
+        app.swipeUp()
+        capture(app, "large-team-sheet-2")
     }
 
     /// Leaves a round that has scores, keeping them.

@@ -89,11 +89,6 @@ b.t1, b.t2, b.t3 { display: block; }
 .card.row > span:first-child > span { display: block; margin-top: 2px; }
 .points { text-align: center; white-space: nowrap; }
 .points .callout { display: block; }
-.place { flex-direction: row; align-items: center; gap: 14px; font-variant-numeric: tabular-nums; }
-.place > b:first-child { min-width: 32px; text-align: center; }
-.place > div:nth-child(2) { flex: 1; }
-.leader { padding: 14px; gap: 12px; }
-.leader > b:first-child { min-width: 44px; text-align: left; }
 .fact { display: flex; justify-content: space-between; gap: 12px; font-size: 1rem; font-weight: 500; }
 .fact b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lines .fact + .fact { border-top: 1px solid var(--line); padding-top: 12px; }
@@ -131,6 +126,7 @@ b.t1, b.t2, b.t3 { display: block; }
 .badge.info { background: #CEE6F6; color: #195278; } .badge.info i { background: #3195D8; }
 .badge.warn { background: #FBEDCD; color: #826219; } .badge.warn i { background: #EEB52F; }
 .badge.neutral { background: #F0F0F0; color: var(--soft); } .badge.neutral i { background: var(--gray); }
+.foursome { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 8px; }
 .opponent { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--black); }
 .opponent.right { flex-direction: row-reverse; text-align: right; }
 .opponent b { font-weight: 600; }
@@ -190,11 +186,12 @@ b.t1, b.t2, b.t3 { display: block; }
 .standing { display: flex; align-items: center; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 24px; background: #fff; text-align: center; }
 .standing > div { flex: 1; } .plain-place { background: var(--dark); border-color: var(--dark); color: #fff; }
 .medal { position: relative; flex: none; width: 60px; height: 60px; } .medal svg { display: block; } .medal b { position: absolute; inset: 0 0 2px; display: grid; place-items: center; font-size: 18px; color: var(--dark); }
-.list { display: grid; gap: 2px; margin-top: 8px; } .list h2 { font-size: 1rem; }
+.list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin-top: 8px; } .list h2 { font-size: 1rem; }
 .rows, .list > .card { margin-top: 8px; } .rows { overflow: hidden; border: 1px solid var(--line); border-radius: 24px; background: #fff; }
 .list-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 16px; }
 .list-row + .list-row::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 1px solid var(--line); }
 .list-row > div { flex: 1; min-width: 0; display: grid; gap: 4px; } .list-row > .icon { color: var(--soft); }
+.list-row > .opponent { display: flex; gap: 12px; }
 .list-row.mine { background: var(--highlight); } button.list-row:active { background: #F0F0F0; }
 .list-row.rule, .list-row.week-row { display: grid; gap: 4px; padding: 16px; } .fact.list-row { min-height: 0; justify-content: space-between; font-weight: 400; } .fact.list-row b { font-weight: 600; white-space: normal; text-align: right; }
 .ranked { display: flex !important; align-items: center; gap: 12px !important; font-variant-numeric: tabular-nums; } .ranked > b:first-child { min-width: 40px; } .ranked > div:nth-child(2) { flex: 1; display: grid; gap: 2px; }
@@ -293,6 +290,8 @@ output { min-width: 32px; text-align: center; font-size: 2.25rem; font-weight: 7
 .versus { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; align-items: center; font-size: .75rem; }
 .versus > :nth-child(2n) { text-align: right; justify-content: flex-end; } .versus b { font-weight: 600; }
 .table { font-size: .75rem; font-variant-numeric: tabular-nums; overflow-x: auto; scrollbar-width: none; }
+.nine + .nine { margin-top: 20px; } .nine .scores { padding: 6px 0; }
+.team-score { padding: 16px; } .team-score .fact { align-items: center; } .team-total { border-top: 1px solid var(--line); padding-top: 12px; font-weight: 700; }
 .table > * { min-width: 26em; }
 .line { display: grid; grid-template-columns: 5.17em repeat(9, minmax(0, 1fr)) 2.67em; align-items: center; min-height: 2.67em; border-bottom: 1px solid var(--gray); text-align: center; }
 .line > :first-child { text-align: left; white-space: nowrap; overflow: hidden; } .line.head { font-weight: 700; }

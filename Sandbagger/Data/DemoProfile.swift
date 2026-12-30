@@ -25,7 +25,7 @@ enum DemoProfile: String, CaseIterable, Identifiable, Sendable {
 
     var summary: String {
         switch self {
-        case .leagueAndTournament: "Plays in a league and directs it, with a tournament coming up"
+        case .leagueAndTournament: "Plays in a league and directs it, with two tournaments coming up"
         case .leagueOnly: "In a league, no tournament"
         case .justJoined: "Just joined a league, first time in the app"
         case .tournamentOnly: "Plays one tournament a year"

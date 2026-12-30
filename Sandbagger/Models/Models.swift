@@ -114,6 +114,17 @@ enum LeagueFormat: Hashable, Sendable {
     }
 }
 
+/// How a tournament is won. A true tournament evens things out with handicaps. A fundraiser is team play that anyone can join.
+enum TournamentFormat: Hashable, Sendable {
+    /// Everyone for themselves: strokes minus handicap.
+    case net
+    /// Teams, no handicaps: only the team's lowest score on each hole counts.
+    case bestBall
+
+    var title: String { self == .net ? "Net score" : "Team best ball" }
+    var summary: String { self == .net ? "Net score with handicaps" : "Fundraiser, team best ball" }
+}
+
 /// Something golfers play in: a league week, a tournament or a casual round.
 struct Event: Identifiable, Hashable, Sendable {
     enum Kind: Hashable, Sendable {
@@ -132,6 +143,14 @@ struct Event: Identifiable, Hashable, Sendable {
     var matchups: [Matchup] = []
     /// League weeks only.
     var format = LeagueFormat.matchPlay
+    /// Tournaments only.
+    var tournamentFormat = TournamentFormat.net
+    /// Only in team tournaments.
+    var teams: [Team] = []
+    /// Who runs the tournament.
+    var director: String?
+    /// What a fundraiser raises money for.
+    var cause: String?
     /// Set only for casual rounds with friends.
     var game: Game?
     var isBackNine = false
@@ -143,6 +162,9 @@ struct Event: Identifiable, Hashable, Sendable {
     var isOpenForScoring: Bool { Calendar.current.startOfDay(for: date) <= .now }
     func holes(for player: Player) -> [Hole] { holes.map { $0.played(from: player.tees) } }
     func par(for player: Player) -> Int { holes(for: player).reduce(0) { $0 + $1.par } }
+
+    func team(of playerID: String) -> Team? { teams.first { $0.playerIDs.contains(playerID) } }
+    var isTeamTournament: Bool { kind == .tournament && tournamentFormat == .bestBall }
 
     func matchup(for playerID: String) -> Matchup? {
         matchups.first { $0.playerIDs.contains(playerID) }

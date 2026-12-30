@@ -46,12 +46,13 @@ enum Scoring {
         var id: String { playerID }
         var net: Int { gross - handicap }
         var placeLabel: String { isTied ? "T\(place)" : "\(place)" }
+        var placeTitle: String { Scoring.placeTitle(place, isTied: isTied) }
     }
 
-    enum Ranking: String, CaseIterable, Identifiable {
-        case net = "Net", gross = "Gross"
-        var id: Self { self }
-    }
+    enum Ranking { case net, gross }
+
+    /// "3rd Place" or "Tied for 3rd Place".
+    static func placeTitle(_ place: Int, isTied: Bool) -> String { (isTied ? "Tied for " : "") + ordinal(place) + " Place" }
 
     /// Ranks submitted scorecards only. Equal scores share a place.
     static func leaderboard(
@@ -70,6 +71,39 @@ enum Scoring {
         for i in rows.indices {
             rows[i].place = (rows.firstIndex { score($0) == score(rows[i]) } ?? i) + 1
             rows[i].isTied = rows.count { score($0) == score(rows[i]) } > 1
+        }
+        return rows
+    }
+
+    // MARK: Team best ball
+
+    /// The lowest score on each hole. `nil` where nobody has one yet.
+    static func bestBall(_ cards: [[Int?]]) -> [Int?] {
+        (cards.first ?? []).indices.map { hole in cards.compactMap { $0[hole] }.min() }
+    }
+
+    struct TeamRow: Identifiable, Hashable {
+        let team: Team
+        let total: Int
+        var place = 0
+        var isTied = false
+
+        var id: String { team.id }
+        var placeLabel: String { isTied ? "T\(place)" : "\(place)" }
+        var placeTitle: String { Scoring.placeTitle(place, isTied: isTied) }
+    }
+
+    /// Ranks teams by total best ball, with no handicaps. A team is listed once everyone on it has submitted.
+    static func teamLeaderboard(event: Event, cards: [Scorecard]) -> [TeamRow] {
+        var rows = event.teams.compactMap { team -> TeamRow? in
+            let own = cards.filter { $0.eventID == event.id && team.playerIDs.contains($0.playerID) && $0.isSubmitted && $0.isComplete }
+            guard own.count == team.playerIDs.count else { return nil }
+            return TeamRow(team: team, total: bestBall(own.map(\.strokes)).compactMap { $0 }.reduce(0, +))
+        }
+        rows.sort { ($0.total, $0.team.name) < ($1.total, $1.team.name) }
+        for i in rows.indices {
+            rows[i].place = (rows.firstIndex { $0.total == rows[i].total } ?? i) + 1
+            rows[i].isTied = rows.count { $0.total == rows[i].total } > 1
         }
         return rows
     }
@@ -201,8 +235,7 @@ enum Scoring {
             "\(wins) won, \(losses) lost" + (ties > 0 ? ", \(ties) tied" : "")
         }
         var placeLabel: String { isTied ? "T\(place)" : "\(place)" }
-        /// "3rd Place" or "Tied for 3rd Place".
-        var placeTitle: String { (isTied ? "Tied for " : "") + Scoring.ordinal(place) + " Place" }
+        var placeTitle: String { Scoring.placeTitle(place, isTied: isTied) }
     }
 
     static func standings(teams: [Team], results: [(Matchup, MatchResult)]) -> [Standing] {

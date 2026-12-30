@@ -151,13 +151,30 @@ enum SampleData {
             isBackNine: isBackNine, sideGame: sideGame)
     }
 
-    static let tournament = Event(
+    /// A true tournament: everyone plays their own round, and handicaps count.
+    static let classic = Event(
         id: "classic", name: "Sandbagger Classic", kind: .tournament,
         date: day(0, hour: 17, minute: 30), course: course, holeCount: 18,
         // Tom and Kate play only in the league. Walt plays only in this.
-        playerIDs: players.map(\.id).filter { !["p2", "p7"].contains($0) } + ["p16"])
+        playerIDs: players.map(\.id).filter { !["p2", "p7"].contains($0) } + ["p16"],
+        tournamentFormat: .net, director: "Pat Morgan")
 
-    static let events = leagueWeeks + [tournament]
+    /// A fundraiser: teams of four, and no handicaps.
+    static let fundraiser: Event = {
+        let teams = [
+            ("The Fairway Four", ["p0", "p1", "p4", "p5"]),
+            ("Main Street Hardware", ["p3", "p6", "p8", "p19"]),
+            ("Sand Trap Cafe", ["p9", "p10", "p11", "p12"]),
+            ("Par-Tee People", ["p13", "p14", "p15", "p20"]),
+        ].enumerated().map { Team(id: "f\($0.offset)", name: $0.element.0, playerIDs: $0.element.1) }
+        return Event(
+            id: "kids", name: "Fore the Kids", kind: .tournament,
+            date: day(0, hour: 18, minute: 0), course: course, holeCount: 18, playerIDs: teams.flatMap(\.playerIDs),
+            tournamentFormat: .bestBall, teams: teams, director: "Maria Santos", cause: "Junior golf lessons")
+    }()
+
+    static let tournaments = [classic, fundraiser]
+    static let events = leagueWeeks + tournaments
 
     /// A finished card for every golfer in every event. See `isOpen` for the ones left to enter.
     static let finishedCards: [String: Scorecard] = Dictionary(uniqueKeysWithValues: events.flatMap { event in
@@ -171,19 +188,21 @@ enum SampleData {
             reason: .penalty, directorID: director.id, date: day(-6, hour: 9, minute: 0)),
     ]
 
-    /// Cards this golfer still has to enter: their own match this week, and their own tournament score.
+    /// Cards this golfer still has to enter: their own match this week, their own tournament score, and their fundraiser team's.
     /// One other league match is always missing Kelly's card, and a postponed match has none.
     static func isOpen(_ event: Event, _ playerID: String, for userID: String) -> Bool {
         if postponed.contains(where: { $0.eventID == event.id && $0.matchupID == event.matchup(for: playerID)?.id }) { return true }
         return switch event.id {
         case "week4": playerID == "p11" || leagueWeeks.last?.matchup(for: userID)?.playerIDs.contains(playerID) == true
         case "classic": playerID == userID
+        case "kids": event.team(of: userID)?.playerIDs.contains(playerID) == true
         default: false
         }
     }
 
     private static func card(_ event: Event, _ playerID: String) -> Scorecard {
-        let seat = everyone.firstIndex { $0.id == playerID } ?? 0
+        let golfers = everyone + substitutes
+        let seat = golfers.firstIndex { $0.id == playerID } ?? 0
         let eventNumber = events.firstIndex(of: event) ?? 0
         // A small repeatable number generator, so sample scores never change between launches.
         var state = UInt64(seat * 31 + eventNumber * 101 + 7)
@@ -192,8 +211,8 @@ enum SampleData {
             return Int((state >> 33) % UInt64(limit))
         }
         let handicap = Scoring.courseHandicap(
-            index: handicapIndexes[seat], course: event.course, holeCount: event.holeCount)
-        var strokes = event.holes(for: everyone[seat]).map(\.par)
+            index: seat < handicapIndexes.count ? handicapIndexes[seat] : substituteIndexes[playerID] ?? 0, course: event.course, holeCount: event.holeCount)
+        var strokes = event.holes(for: golfers[seat]).map(\.par)
         for _ in 0..<max(0, handicap + next(7) - 2) { strokes[next(strokes.count)] += 1 }
 
         var card = Scorecard(eventID: event.id, playerID: playerID, holeCount: event.holeCount)

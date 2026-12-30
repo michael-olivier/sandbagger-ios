@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Store, pointsLabel, profiles } from '../golf.js';
+import { Store, pointsLabel, profiles, tournaments, teamOf } from '../golf.js';
 
 const cases = JSON.parse(readFileSync(new URL('fixtures.json', import.meta.url)));
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
 const michael = new Store('leagueAndTournament');
-const tournament = michael.myTournament;
+const [tournament, fundraiser] = tournaments;
 const coming = michael.upcoming.filter(e => e.date > new Date(Date.now() + 864e5));
 
-const eventsOf = store => [...store.weeks, tournament];
+const eventsOf = store => [...store.weeks, ...tournaments];
 
 function snapshot(store) {
   const { weeks } = store, allEvents = eventsOf(store);
@@ -18,6 +18,7 @@ function snapshot(store) {
     upcoming: store.upcoming.map(e => e.id), nextRound: store.nextRound?.id ?? '', lastRound: store.lastRound?.score ?? 0,
     players: store.players.map(p => p.id),
     standings: store.standings.map(r => `${r.label} ${r.team.name} ${pointsLabel(r.points)} ${r.record}`),
+    teams: store.teamLeaderboard(fundraiser).map(r => `${r.title} ${r.team.name} ${r.total}`),
     net: board('net'), gross: board('gross'),
     corrections: store.corrections.map(c => `${store.summary(c)} ${c.reason}. ${store.effect(c)}`),
     unread: store.unreadCorrections.map(c => c.player),
@@ -48,7 +49,7 @@ for (const c of cases) {
     for (const { event, hole, strokes } of c.entered ?? []) store.saveHole(allEvents.find(e => e.id === event), hole, strokes);
     for (const id of new Set((c.entered ?? []).map(e => e.event))) {
       const event = allEvents.find(e => e.id === id);
-      assert.ok(store.submit(event, store.matchup(event) ? store.status(event).playerIDs : [store.userID]));
+      assert.ok(store.submit(event, store.matchup(event) || teamOf(event, store.userID) ? store.status(event).playerIDs : [store.userID]));
     }
     for (const { player, hole, to, reason } of c.changes ?? []) store.correctScore(store.currentWeek, player, hole, to, reason);
     store = new Store(c.profile, { storage }); // as if the page was reloaded

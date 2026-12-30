@@ -180,6 +180,16 @@ struct ScoreEntryView: View {
             ForEach(session.playerIDs, id: \.self) { id in
                 StrokeRow(name: store.player(id).name, par: par(id), strokes: binding(for: id))
             }
+            if event.isTeamTournament, let best = session.playerIDs.map({ strokes[$0] ?? par($0) }).min() {
+                HStack {
+                    Text("Team score on this hole").font(.body1)
+                    Spacer()
+                    Text("\(best)").font(.heading2).monospacedDigit()
+                }
+                .padding(16)
+                .cardSurface(.brandHighlight)
+                .accessibilityElement(children: .combine)
+            }
             Text("Scores start at par. Tap + or \u{2212} to change them.")
                 .font(.body2).foregroundStyle(.softText)
                 .frame(maxWidth: .infinity)
@@ -265,6 +275,16 @@ struct ScoreEntryView: View {
                     .font(.body1)
                     .accessibilityElement(children: .combine)
                 }
+                if event.isTeamTournament, unsavedHoles.isEmpty {
+                    Divider()
+                    HStack {
+                        Text("Team best ball")
+                        Spacer()
+                        Text("\(Scoring.bestBall(cards.map(\.strokes)).compactMap { $0 }.reduce(0, +))").monospacedDigit()
+                    }
+                    .font(.body1Bold)
+                    .accessibilityElement(children: .combine)
+                }
             }
             .card()
 
@@ -299,7 +319,7 @@ struct ScoreEntryView: View {
         Page {
             Text("Round finished").font(.heading1)
             if let game = event.game { GameNote(game: game) }
-            LeaderboardList(rows: store.leaderboard(event, by: .gross), ranking: .gross, event: event)
+            LeaderboardList(rows: store.leaderboard(event, by: .gross), event: event)
         }
         .safeAreaInset(edge: .bottom) {
             Button("Done") { dismiss() }

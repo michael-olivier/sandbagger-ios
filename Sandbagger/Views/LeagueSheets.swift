@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A page that slides up over the League tab, closed the same way every time.
-private struct SheetPage<Content: View>: View {
+/// A page that slides up over the League and Tournaments tabs, closed the same way every time.
+struct SheetPage<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
@@ -22,13 +22,13 @@ private struct SheetPage<Content: View>: View {
 }
 
 /// A name and a number, such as "Net score 36".
-private struct Fact: Identifiable {
+struct Fact: Identifiable {
     let name: String
     let value: String
     var id: String { name }
 }
 
-private struct FactRow: View {
+struct FactRow: View {
     let fact: Fact
 
     var body: some View {
@@ -43,7 +43,7 @@ private struct FactRow: View {
     }
 }
 
-/// Everything about one golfer's round in one week.
+/// Everything about one golfer's round in a league week or a tournament.
 struct GolferWeekSheet: View {
     let event: Event
     let golfer: Player
@@ -69,6 +69,8 @@ struct GolferWeekSheet: View {
                     ScorecardTable(event: event, matchup: matchup, golfer: golfer.id).padding(16).cardSurface()
                 }
                 .padding(.top, 8)
+            } else {
+                RoundScorecard(event: event, playerIDs: [golfer.id])
             }
             ListCard(title: "Hole by Hole", items: tally) { FactRow(fact: $0) }
             let changes = store.corrections(in: event, for: [golfer.id])
@@ -79,6 +81,7 @@ struct GolferWeekSheet: View {
     }
 
     private var role: String {
+        if event.kind == .tournament { return store.indexes[golfer.id].map { "\($0.formatted(.number.precision(.fractionLength(1)))) handicap" } ?? "" }
         let team = store.teams.first { store.golfers(of: $0, in: event).contains(golfer.id) }?.name ?? ""
         return store.isSubstitute(golfer.id, in: event) ? "Substitute for \(team)" : team
     }
@@ -122,7 +125,7 @@ struct TeamSeasonSheet: View {
     var body: some View {
         SheetPage(title: team.name) {
             if let row = store.standings.first(where: { $0.team.id == team.id }) {
-                StandingBanner(standing: row, title: "\(Scoring.pointsLabel(row.points)) \(row.points > 0 && row.points <= 1 ? "point" : "points"), \(row.record)")
+                StandingBanner(place: row.place, placeTitle: row.placeTitle, title: "\(Scoring.pointsLabel(row.points)) \(row.points > 0 && row.points <= 1 ? "point" : "points"), \(row.record)")
             }
             ListCard(title: "Every Week", items: store.weeks(through: store.currentWeek)) { week in
                 if let matchup = store.matchup(of: team, in: week) { weekRow(week, matchup) }
@@ -216,9 +219,16 @@ struct LeagueRulesSheet: View {
     }
 }
 
-/// Starts a message to the league director.
+/// Starts a message to whoever runs the league or tournament.
 struct ContactLeagueSheet: View {
-    let week: Event
+    let title: String
+    let director: String
+    /// "league director" or "tournament director".
+    let role: String
+    let way: String
+    let topics: [ContactTopic]
+    /// The week or tournament on screen.
+    let eventName: String
     @State private var topic: ContactTopic?
     @State private var message = ""
     /// What the app filled in, so words the golfer typed are never replaced.
@@ -229,23 +239,37 @@ struct ContactLeagueSheet: View {
     @Environment(LeagueStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
-    init(topic: ContactTopic?, week: Event) {
-        self.week = week
+    init(league: League, topic: ContactTopic?, week: Event) {
+        self.init(title: "Contact League", director: league.director, role: "league director", way: league.contact.title,
+                  topics: ContactTopic.allCases, eventName: week.name, topic: topic)
+    }
+
+    init(tournament: Event) {
+        self.init(title: "Contact Director", director: tournament.director ?? "", role: "tournament director", way: ContactMethod.text.title,
+                  topics: ContactTopic.allCases.filter { $0 != .makeup }, eventName: tournament.name, topic: nil)
+    }
+
+    private init(title: String, director: String, role: String, way: String, topics: [ContactTopic], eventName: String, topic: ContactTopic?) {
+        self.title = title
+        self.director = director
+        self.role = role
+        self.way = way
+        self.topics = topics
+        self.eventName = eventName
         _topic = State(initialValue: topic)
     }
 
     var body: some View {
-        let director = store.league.director, way = store.league.contact.title
-        SheetPage(title: "Contact League") {
+        SheetPage(title: title) {
             if isSent {
                 Label("Your message is ready", systemImage: "checkmark.circle.fill").font(.heading3)
                 Text("The finished app will send it to \(director) by \(way). This is a demo, so nothing was sent.")
                 Text(message).textSelection(.enabled).card()
                 Button("Done") { dismiss() }.buttonStyle(BigButtonStyle())
             } else {
-                Text("Your message goes to \(director), the league director, by \(way).")
+                Text("Your message goes to \(director), the \(role), by \(way).")
                 Text("What is it about?").font(.body2Bold).accessibilityAddTraits(.isHeader)
-                ChoicePicker(options: ContactTopic.allCases.map { (Optional($0), $0.rawValue) }, selection: $topic, columns: 1)
+                ChoicePicker(options: topics.map { (Optional($0), $0.rawValue) }, selection: $topic, columns: 1)
                 if topic != nil {
                     Text("Your message").font(.body2Bold).accessibilityAddTraits(.isHeader)
                     TextField("Your message", text: $message, selection: $cursor, axis: .vertical)
@@ -262,7 +286,7 @@ struct ContactLeagueSheet: View {
         .onChange(of: topic, initial: true) {
             guard let topic, message == filledIn else { return }
             cursor = nil // it pointed into the old words
-            filledIn = topic.message(to: String(director.prefix { $0 != " " }), from: store.me.name, week: week.name)
+            filledIn = topic.message(to: String(director.prefix { $0 != " " }), from: store.me.name, week: eventName)
             message = filledIn
         }
         .onChange(of: isTyping) {

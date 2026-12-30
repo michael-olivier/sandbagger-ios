@@ -143,6 +143,7 @@ struct EventRow: View {
 
     private var avatars: some View {
         let ids = event.matchup(for: store.currentUserID)?.playerIDs
+            ?? event.team(of: store.currentUserID)?.playerIDs
             ?? [store.currentUserID] + event.playerIDs.filter { $0 != store.currentUserID }
         return HStack(spacing: -3) {
             ForEach(ids.prefix(4), id: \.self) { id in
@@ -185,6 +186,8 @@ struct EventDetailView: View {
                 Text(event.timeAndDate)
                 Text(event.courseAndHoles)
                 if event.holeCount == 9 { Text(event.holesLabel) }
+                if event.kind == .tournament { Text(event.tournamentFormat.title) }
+                if let cause = event.cause { Text("Raises money for \(cause.lowercased())") }
                 if let game = event.sideGame { Text(game) }
             }
             .font(.body1)
@@ -195,6 +198,8 @@ struct EventDetailView: View {
             }
             if let matchup = event.matchup(for: store.currentUserID) {
                 ForEach([matchup.home, matchup.away]) { group($0.name, $0.playerIDs, matchup: matchup) }
+            } else if event.isTeamTournament {
+                ForEach(event.teams) { group($0.name, $0.playerIDs) }
             } else {
                 group("Players", event.playerIDs)
             }

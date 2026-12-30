@@ -206,12 +206,7 @@ struct ScorecardTable: View {
     private func row(
         title: Text, @ViewBuilder cells: () -> some View, @ViewBuilder total: () -> some View
     ) -> some View {
-        HStack(spacing: 0) {
-            title.lineLimit(1).minimumScaleFactor(0.7).frame(width: 62 * unit, alignment: .leading)
-            cells()
-            total().lineLimit(1).minimumScaleFactor(0.7).frame(width: 32 * unit)
-        }
-        .font(.interFixed(12 * unit, .regular))
+        ScorecardLine(title: title, unit: unit, cells: cells, total: total)
     }
 
     private func count(_ strokes: Int) -> String { strokes == 1 ? "1 Stroke" : "\(strokes) Strokes" }
@@ -230,8 +225,25 @@ struct ScorecardTable: View {
     }
 }
 
-/// A score the way golfers write it: circled under par, boxed over par, doubled for two or more. Green when it won the hole.
-private struct ScoreMark: View {
+/// One line of a scorecard: a name, nine holes and a total.
+struct ScorecardLine<Cells: View, Total: View>: View {
+    let title: Text
+    let unit: Double
+    @ViewBuilder let cells: Cells
+    @ViewBuilder let total: Total
+
+    var body: some View {
+        HStack(spacing: 0) {
+            title.lineLimit(1).minimumScaleFactor(0.7).frame(width: 62 * unit, alignment: .leading)
+            cells
+            total.lineLimit(1).minimumScaleFactor(0.7).frame(width: 32 * unit)
+        }
+        .font(.interFixed(12 * unit, .regular))
+    }
+}
+
+/// A score the way golfers write it: circled under par, boxed over par, doubled for two or more. Green when it won the hole, or counted for the team.
+struct ScoreMark: View {
     let strokes: Int?
     let par: Int
     let isWon: Bool

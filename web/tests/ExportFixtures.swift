@@ -5,7 +5,7 @@ import Foundation
     func board(_ event: Event, _ ranking: Scoring.Ranking) -> [String] {
         store.leaderboard(event, by: ranking).map { "\($0.placeLabel) \($0.playerID) \($0.gross) \($0.handicap)" }
     }
-    let events = store.weeks + [store.tournament], all = events + SampleData.comingWeeks
+    let events = store.weeks + SampleData.tournaments, all = events + SampleData.comingWeeks
     var out: [String: Any] = [
         "upcoming": store.upcoming.map(\.id),
         "nextRound": store.nextRound?.id ?? "",
@@ -14,6 +14,7 @@ import Foundation
         "standings": store.standings.map { "\($0.placeLabel) \($0.team.name) \(Scoring.pointsLabel($0.points)) \($0.record)" },
         "net": events.map { board($0, .net) }, "gross": events.map { board($0, .gross) },
     ]
+    out["teams"] = store.teamLeaderboard(SampleData.fundraiser).map { "\($0.placeTitle) \($0.team.name) \($0.total)" }
     out["results"] = store.weeks.flatMap { week in week.matchups.map { m in
         store.result(of: m, in: week).map { $0.lines.map { "\($0.homeScore)-\($0.awayScore)" }.joined(separator: " ")
             + " \(Scoring.pointsLabel($0.homePoints))-\(Scoring.pointsLabel($0.awayPoints))" } ?? "waiting"
@@ -50,8 +51,8 @@ import Foundation
             if substitutes.isEmpty { cases.append(["profile": profile.rawValue, "played": false, "expected": snapshot(store)]) }
             // Then with this golfer's own rounds entered, using made-up scores both sides can repeat.
             var entered: [[String: Any]] = []
-            for event in [store.myWeek, store.myTournament].compactMap({ $0 }) {
-                let ids = event.matchup(for: store.currentUserID)?.playerIDs ?? [store.currentUserID]
+            for event in [store.myWeek].compactMap({ $0 }) + store.myTournaments {
+                let ids = event.matchup(for: store.currentUserID)?.playerIDs ?? event.team(of: store.currentUserID)?.playerIDs ?? [store.currentUserID]
                 for hole in 0..<event.holeCount {
                     let strokes = Dictionary(uniqueKeysWithValues: ids.enumerated().map { seat, id in
                         (id, 3 + (hole * 7 + seat * 5 + number * 3 + hole * seat) % 4) })

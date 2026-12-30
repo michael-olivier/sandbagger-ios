@@ -1,7 +1,7 @@
 // The screens of the web preview. Each view returns HTML for its page; taps are handled in `actions`.
 import {
   Store, league, localLeagues, regularWeeks, profiles, holesOf, parsFor, parFor, toPar, holeName, pointsLabel, list, pairings, inMatch, isOpenForScoring,
-  teams, joinRequests, notConnected, reasons, localRules, contactTopics,
+  teams, joinRequests, notConnected, reasons, localRules, contactTopics, ordinal, coursePar, teamOf, isTeamEvent, bestBall,
 } from './golf.js';
 
 const PASSWORD = 'golf';
@@ -50,7 +50,7 @@ const flagIcon = '<svg class="icon" aria-hidden="true" width="24" height="24" vi
 let store = new Store('leagueAndTournament', { storage });
 let state;
 const freshState = () => ({
-  tab: 'home', leagueSection: 'team', week: regularWeeks.length - 1, tourSection: 'leaders', ranking: 'net', find: '',
+  tab: 'home', leagueSection: 'team', week: regularWeeks.length - 1, tourSection: 'mine', tour: null,
   /** Pages open in each tab, the front one last. */
   stacks: Object.fromEntries(['home', 'league', 'tournaments', 'settings'].map(tab => [tab, [{ view: tab }]])),
   /** A tournament round covers the whole screen. */
@@ -83,8 +83,8 @@ const dayMonth = date => `${date.getDate()} ${fmt({ month: 'long' })(date)}`;
 const first = id => store.player(id).firstName;
 const holesLabel = e => (e.holeCount === 9 ? (e.isBackNine ? 'Back 9' : 'Front 9') : `${e.holeCount} holes`);
 const shortFacts = e => `${holesLabel(e)} • ${e.sideGame ?? e.course.name}`;
-const kindLabel = e => (e.kind === 'league' ? `LEAGUE: ${e.name}` : 'TOURNAMENT');
-const eventByID = id => [...store.weeks, ...store.upcoming, store.myTournament].find(e => e?.id === id);
+const kindLabel = e => (e.kind === 'league' ? `LEAGUE: ${e.name}` : isTeamEvent(e) ? 'FUNDRAISER TOURNAMENT' : 'TOURNAMENT');
+const eventByID = id => [...store.weeks, ...store.upcoming, ...store.myTournaments].find(e => e.id === id);
 const badge = (text, kind) => `<span class="badge ${kind}"><i></i>${text}</span>`;
 
 // MARK: Pages
@@ -117,9 +117,9 @@ const views = {
       return `<div class="person">${avatar(p, 44)}<div><div class="named"><b class="t3 regular">${esc(store.player(p).name)}</b>${m ? strokeDots(p, store.strokesReceived(e, p).reduce((a, b) => a + b, 0)) : ''}</div>${seat ? `<p class="soft">${seat} player, ${store.index(p).toFixed(1)} handicap</p>` : ''}</div></div>`;
     }).join('')}`);
     return titled(e.name, `<div class="facts"><p class="headline soft">${esc(kindLabel(e))}</p><h2 class="t1">${esc(store.title(e))}</h2>
-        <p>${clock(e.date)} • ${longDay(e.date)}</p><p>${e.course.name}, ${e.holeCount} holes</p>${e.holeCount === 9 ? `<p>${holesLabel(e)}</p>` : ''}${e.sideGame ? `<p>${esc(e.sideGame)}</p>` : ''}</div>
+        <p>${clock(e.date)} • ${longDay(e.date)}</p><p>${e.course.name}, ${e.holeCount} holes</p>${e.holeCount === 9 ? `<p>${holesLabel(e)}</p>` : ''}${e.format ? `<p>${formats[e.format][0]}</p>` : ''}${e.cause ? `<p>Raises money for ${e.cause.toLowerCase()}</p>` : ''}${e.sideGame ? `<p>${esc(e.sideGame)}</p>` : ''}</div>
       ${isOpenForScoring(e) ? eventAction(e) : label(info(20), 'You can enter scores on the day of the round.')}
-      ${m ? [m.home, m.away].map(t => group(t.name, t.playerIDs)).join('') : group('Players', e.playerIDs)}
+      ${m ? [m.home, m.away].map(t => group(t.name, t.playerIDs)).join('') : isTeamEvent(e) ? e.teams.map(t => group(t.name, t.playerIDs)).join('') : group('Players', e.playerIDs)}
       ${button('View Details', 'details', e.id, { plain: true })}`, { back: true, large: false });
   },
   league: () => {
@@ -130,22 +130,19 @@ const views = {
     const tabs = [...(team ? [['team', 'Your Team']] : []), ['results', 'Results'], ['standings', 'Standings']];
     // Nobody needs to write to themselves.
     const canContact = store.me.name !== league.director;
-    const page = titled(league.name, `<div class="tabs" role="group">${tabs.map(([value, title]) => `<button ${act('leagueSection', value)} aria-pressed="${value === shown}">${title}</button>`).join('')}</div>
+    const page = titled(league.name, `${tabStrip('leagueSection', shown, tabs)}
       ${shown === 'standings' ? '' : weekPicker(store.season, state.week, 'week')}${{ team: () => teamBoard(team, e), results: () => resultsBoard(e), standings: standingsBoard }[shown]()}
       <div class="actions ends"><button class="small-button wide plain" ${act('leagueRules')}><span>League Rules</span></button>${canContact ? `<button class="small-button wide plain" ${act('contact')}><span>Contact League</span></button>` : ''}</div>`);
     if (store.isDirector) page.body = `<button class="director" ${act('push', 'manage')} aria-label="Manage League">${icon('director', 24, 1.5)}</button>${page.body}`;
     return page;
   },
   tournaments: () => {
-    const e = store.myTournament;
+    const all = store.myTournaments, index = Math.max(0, all.findIndex(t => t.id === state.tour)), e = all[index];
     if (!e) return titled('Tournaments', card("<h2>You're not in any tournaments yet</h2><p class=\"t3\">Ask the tournament director to add you. It will show up here and on Home.</p>"));
-    const section = {
-      leaders: () => `<p class="headline">Rank by</p>${choices('ranking', state.ranking, [['net', 'Net'], ['gross', 'Gross']])}${leaderboard(e, state.ranking)}`,
-      players: () => `${sampleNote()}<input class="card find" id="find" type="search" placeholder="Find a player" aria-label="Find a player" autocomplete="off" value="${esc(state.find)}"><div id="found">${playerRows()}</div>`,
-      rules: () => rules(e),
-    }[state.tourSection]();
-    return titled('Tournaments', `<h2 class="t1">${e.name}</h2><p>${longDay(e.date)}<br>${e.course.name}, ${e.holeCount} holes</p>
-      ${choices('tourSection', state.tourSection, [['leaders', 'Leaders'], ['players', 'Players'], ['rules', 'Rules']])}${section}`);
+    const tabs = [['mine', isTeamEvent(e) ? 'Your Team' : 'Your Round'], ['leaders', 'Leaderboard'], ['players', 'Players']];
+    return titled('Tournaments', `${tabStrip('tourSection', state.tourSection, tabs)}
+      ${weekPicker(all, index, 'tour', { noun: 'tournament', detail: formats[e.format][1] })}${{ mine: myTournament, leaders: tournamentLeaders, players: tournamentPlayers }[state.tourSection](e)}
+      <div class="actions ends"><button class="small-button wide plain" ${act('tournamentRules', e.id)}><span>Tournament Rules</span></button>${store.me.name !== e.director ? `<button class="small-button wide plain" ${act('contactTournament', e.id)}><span>Contact Director</span></button>` : ''}</div>`);
   },
   settings: () => {
     const note = (title, detail) => card(`<h3>${title}</h3><p>${detail}</p>`, 'note');
@@ -264,7 +261,7 @@ function eventAction(e, isOnCard = false) {
 }
 
 function eventRow(e) {
-  const m = store.matchup(e), ids = m ? inMatch(m) : [store.userID, ...e.playerIDs.filter(id => id !== store.userID)];
+  const m = store.matchup(e), ids = m ? inMatch(m) : teamOf(e, store.userID)?.playerIDs ?? [store.userID, ...e.playerIDs.filter(id => id !== store.userID)];
   return `<button class="event" ${act('push', `event/${e.id}`)} aria-label="${esc(`${e.name}, ${store.title(e)}, ${spokenDay(e.date)} at ${clock(e.date)}, ${shortFacts(e)}`)}">
     <span class="date"><b>${fmt({ month: 'short' })(e.date).toUpperCase()}</b><strong>${e.date.getDate()}</strong><small>${clock(e.date)}</small></span>
     <span class="what"><b class="t2">${esc(store.title(e))}</b><span class="sub soft">${esc(shortFacts(e))}</span>
@@ -353,10 +350,13 @@ function matchupCard(e, m) {
     <div class="actions">${play ? small(play, 'play', e.id) : ''}${hasScores ? small('View Scorecard', 'matchCard', `${e.id}/${m.id}`, !!play) : ''}</div></article>`;
 }
 
-/** The week on screen, with a button on each side to move through the season. */
-function weekPicker(weeks, index, action) {
+/** Two or three views of the same page, in one box. */
+const tabStrip = (action, shown, tabs) => `<div class="tabs" role="group">${tabs.map(([value, title]) => `<button ${act(action, value)} aria-pressed="${value === shown}">${title}</button>`).join('')}</div>`;
+
+/** The week or tournament on screen, with a button on each side to move to the others. */
+function weekPicker(weeks, index, action, { noun = 'week', detail } = {}) {
   const step = (by, mark, name) => `<button ${act(action, by)} aria-label="${name}"${weeks[index + by] ? '' : ' disabled'}>${icon(mark, 24, 2.5)}</button>`;
-  return `<div class="week">${step(-1, 'back', 'Previous week')}<div aria-live="polite"><h2>${weeks[index].name}</h2><p class="sub">${monthDay(weeks[index].date)}</p></div>${step(1, 'forward', 'Next week')}</div>`;
+  return `<div class="week">${weeks.length > 1 ? step(-1, 'back', `Previous ${noun}`) : ''}<div aria-live="polite"><h2>${weeks[index].name}</h2><p class="sub">${monthDay(weeks[index].date)}</p>${detail ? `<p class="sub">${detail}</p>` : ''}</div>${weeks.length > 1 ? step(1, 'forward', `Next ${noun}`) : ''}</div>`;
 }
 
 // MARK: League lists
@@ -421,13 +421,13 @@ const factRows = facts => facts.map(([name, value]) => `<p class="fact list-row"
 /** Everything about one golfer's round in one week. */
 function golferWeek(e, id) {
   const golfer = store.player(id), board = store.leaderboard(e), row = board.find(r => r.id === id), m = store.matchup(e, id), other = store.opponent(e, id);
-  const line = store.result(e, m)?.lines.find(l => l.home === id || l.away === id), outcomes = store.outcomes(e, id), holes = what => outcomes.filter(o => o === what).length;
-  const team = (m.home.playerIDs.includes(id) ? m.home : m.away).name, pars = parsFor(e, golfer), over = store.card(e, id).strokes.map((x, i) => x - pars[i]), count = test => over.filter(test).length;
+  const line = m && store.result(e, m)?.lines.find(l => l.home === id || l.away === id), outcomes = store.outcomes(e, id), holes = what => outcomes.filter(o => o === what).length;
+  const team = m ? (m.home.playerIDs.includes(id) ? m.home : m.away).name : `${store.index(id).toFixed(1)} handicap`, pars = parsFor(e, golfer), over = store.card(e, id).strokes.map((x, i) => x - pars[i]), count = test => over.filter(test).length;
   const changes = store.correctionsIn(e, [id]);
   return `<div class="person">${avatar(id, 40)}<div><h2>${esc(golfer.name)}</h2><p class="sub soft">${store.isSubstitute(e, id) ? `Substitute for ${team}` : team}</p><p class="sub soft">${longDay(e.date)} • ${holesLabel(e)}</p></div></div>
     ${listCard('Score', factRows([['Place', `${row.place} of ${board.length}`], ['Strokes', `${row.gross} (${toPar(row.gross, parFor(e, golfer))})`], ['Handicap strokes', `−${row.handicap}`], ['Net score', row.net]]))}
-    ${listCard(`Match against ${store.player(other).name}`, factRows([['Holes won', holes('won')], ['Holes lost', holes('lost')], ['Holes tied', holes('tied')], ['Points for the team', line ? pointsLabel(line.home === id ? line.homePoints : line.awayPoints) : 'Waiting']]), line ? store.explain(m, line) : store.missing(e, m))}
-    <section class="list"><h2>Scorecard</h2><div class="card">${scoreTable(e, m, id)}</div></section>
+    ${!m ? roundCard(e, [id]) : `${listCard(`Match against ${store.player(other).name}`, factRows([['Holes won', holes('won')], ['Holes lost', holes('lost')], ['Holes tied', holes('tied')], ['Points for the team', line ? pointsLabel(line.home === id ? line.homePoints : line.awayPoints) : 'Waiting']]), line ? store.explain(m, line) : store.missing(e, m))}
+    <section class="list"><h2>Scorecard</h2><div class="card">${scoreTable(e, m, id)}</div></section>`}
     ${listCard('Hole by Hole', factRows([['Birdies or better', count(x => x < 0)], ['Pars', count(x => x === 0)], ['Bogeys', count(x => x === 1)], ['Double bogeys or more', count(x => x > 1)]]))}
     ${changes.length ? listCard('* Changed by the League Director', changes.map(c => `<div class="list-row">${correctionDetails(c)}</div>`)) : ''}`;
 }
@@ -453,37 +453,103 @@ function makeup(id) {
 }
 
 function contact(s) {
-  if (s.step === 'sent') return `<div class="t2 label">${check(24)}<span>Your message is ready</span></div><p>The finished app will send it to ${league.director} by ${league.contact}. This is a demo, so nothing was sent.</p>${card(`<p class="message">${esc(s.message)}</p>`)}${button('Done', 'back')}`;
-  return `<p>Your message goes to ${league.director}, the league director, by ${league.contact}.</p><h2 class="headline">What is it about?</h2>${choices('contactTopic', s.topic, Object.keys(contactTopics).map(t => [t, t]), 1)}
+  if (s.step === 'sent') return `<div class="t2 label">${check(24)}<span>Your message is ready</span></div><p>The finished app will send it to ${s.director} by ${league.contact}. This is a demo, so nothing was sent.</p>${card(`<p class="message">${esc(s.message)}</p>`)}${button('Done', 'back')}`;
+  return `<p>Your message goes to ${s.director}, the ${s.role}, by ${league.contact}.</p><h2 class="headline">What is it about?</h2>${choices('contactTopic', s.topic, Object.keys(contactTopics).filter(t => s.role === 'league director' || t !== 'Schedule a makeup').map(t => [t, t]), 1)}
     ${s.topic ? `<h2 class="headline">Your message</h2><textarea class="card find" id="message" rows="6" aria-label="Your message">${esc(s.message)}</textarea>${button('Send', 'sendMessage', '', { off: !s.message.trim() })}` : ''}`;
 }
 /** Starts the message, but never replaces words the golfer typed. */
 function startMessage(s, topic) {
   s.topic = topic;
   if (s.message !== s.filledIn) return;
-  s.message = s.filledIn = `Hi ${league.director.split(' ')[0]}, this is ${store.me.name}. ${contactTopics[topic](store.season[state.week].name)}`;
+  s.message = s.filledIn = `Hi ${s.director.split(' ')[0]}, this is ${store.me.name}. ${contactTopics[topic](s.about)}`;
 }
 
-function leaderboard(e, ranking) {
-  const rows = store.leaderboard(e, ranking), isNet = ranking === 'net';
-  return `<p>${isNet ? 'Net means total strokes minus handicap strokes. Lowest wins.' : 'Gross means total strokes, with no handicap. Lowest wins.'}</p>
-    ${rows.length ? '' : card('<p class="t3">No scores have been submitted yet.</p>')}${rows.map(r => {
-    const par = parFor(e, store.player(r.id));
-    const detail = isNet ? `${r.gross} strokes, ${r.handicap} handicap` : r.gross === par ? 'Even par' : `${toPar(r.gross, par)} to par`;
-    return `<div class="card place leader${r.id === store.userID ? ' mine' : ''}"><b class="t2">${r.place}</b><div><b class="t3">${esc(store.player(r.id).name)}</b><p class="soft">${detail}</p>${store.adjustment(e, r.id) ? `<p class="semi">${store.adjustment(e, r.id)}</p>` : ''}</div><b class="t1">${r[ranking]}</b></div>`;
-  }).join('')}`;
+// MARK: Tournaments
+
+/** What each kind is called, and one line about it. */
+const formats = { net: ['Net score', 'Net score with handicaps'], bestBall: ['Team best ball', 'Fundraiser, team best ball'] };
+const names = team => esc(list(team.playerIDs.map(first)));
+
+/** Where this golfer or their team stands, what to do next, and how the tournament is won. */
+function myTournament(e) {
+  const isTeam = isTeamEvent(e), row = isTeam ? store.teamLeaderboard(e).find(r => r.team.playerIDs.includes(store.userID)) : store.leaderboard(e).find(r => r.id === store.userID);
+  const place = row && (isTeam ? row : { place: parseInt(row.place.replace('T', ''), 10), title: `${row.place.startsWith('T') ? 'Tied for ' : ''}${ordinal(parseInt(row.place.replace('T', ''), 10))} Place` });
+  const facts = [['Scoring', formats[e.format][0]], ...(isTeam ? [['Handicaps', 'Not used'], ['Raises money for', e.cause]] : [['Your handicap strokes', store.handicapStrokes(e, store.userID)]]), ['Course', e.course.name], ['Holes', e.holeCount]];
+  return `${place ? standingBanner(place, 'Current Standing') : ''}${tournamentCard(e, row)}${listCard('How It Works', factRows(facts), isTeam
+    ? "Everyone plays their own ball. On each hole, only your team's lowest score counts. The lowest total wins." : 'Your net score is your strokes minus your handicap strokes. The lowest net score wins.')}`;
+}
+
+/** This golfer's round, or their team's. Looks like the league's match card. */
+function tournamentCard(e, row) {
+  const status = store.status(e), team = teamOf(e, store.userID), ids = team?.playerIDs ?? [store.userID], isDone = status.is === 'done';
+  const day = fmt({ weekday: 'short', month: 'short', day: 'numeric' })(e.date), hole = holesOf(e).findIndex(h => h.number === status.nextHole);
+  const [stage, place] = {
+    done: () => [badge('Complete', 'info'), day],
+    underway: () => [badge('Live', 'success'), hole < 0 ? 'Every hole is scored' : `Hole ${status.nextHole} • ${parLabel({ event: e, ids: status.playerIDs }, hole)}`],
+    ready: () => [badge('Not started', 'neutral'), `${day} • ${clock(e.date)}`],
+  }[status.is]();
+  const note = isDone ? (team ? `${row.total} strokes, team best ball` : `${row.gross} strokes − ${row.handicap} handicap = ${row.net} net`)
+    : status.is === 'underway' ? "You're keeping score" : !isOpenForScoring(e) ? 'You can enter scores on the day of the round' : team ? 'One person can keep score for the whole team' : '';
+  const play = isDone ? '' : status.is === 'ready' ? 'Start Round' : hole < 0 ? 'Review and Submit' : 'Resume Scoring';
+  // One golfer's sheet explains a finished score, so it waits for one.
+  const showsCard = team ? ids.some(id => store.card(e, id).strokes.some(x => x != null)) : isDone;
+  return `<article class="card matchup"><div class="state">${stage}<span>${place}</span></div>
+    <div class="center"><h2>${esc(team?.name ?? store.me.name)}</h2>${note ? `<p class="sub soft">${note}</p>` : ''}</div>
+    ${team ? `<div class="foursome">${ids.map(id => `<div class="opponent">${avatar(id, 36)}<b>${esc(first(id))}</b></div>`).join('')}</div>` : ''}
+    <div class="actions">${play ? `<button class="small-button" ${act('play', e.id)} aria-label="${esc(`${play}, ${e.name}`)}"${isOpenForScoring(e) ? '' : ' disabled'}><span>${play}</span></button>` : ''}${showsCard ? `<button class="small-button${play ? ' plain' : ''}" ${team ? act('teamRound', `${e.id}/${team.id}`) : act('golferWeek', `${e.id}/${store.userID}`)}><span>View Scorecard</span></button>` : ''}</div></article>`;
+}
+
+/** Submitted scores only, best first. */
+function tournamentLeaders(e) {
+  const isTeam = isTeamEvent(e), rows = isTeam ? store.teamLeaderboard(e) : store.leaderboard(e);
+  if (!rows.length) return card('<p>No scores have been submitted yet.</p>');
+  const waiting = isTeam ? e.teams.filter(t => !rows.some(r => r.team === t)).map(t => t.name) : store.owing(e).map(id => store.player(id).name);
+  return `${isTeam
+    ? listCard('Leaderboard', rows.map(r => rowButton('teamRound', `${e.id}/${r.team.id}`, `<div class="ranked"><b>${r.label}</b><div><p class="semi">${r.team.name}</p><p class="sub soft">${names(r.team)}</p></div><b class="t2">${r.total}<span class="hide"> strokes</span></b></div>`, r.team.playerIDs.includes(store.userID))), "Each team's total is on the right, with no handicaps. Lowest wins. Tap a team to see which scores counted.")
+    : listCard('Leaderboard', rows.map(r => scoreRow(e, r, `${r.gross} strokes, ${r.handicap} handicap`)), 'Net score is on the right: strokes minus handicap. Lowest wins.')}
+    ${waiting.length ? `<p class="sub soft">Still waiting for scores from ${esc(list(waiting))}.</p>` : ''}`;
+}
+
+function tournamentPlayers(e) {
+  if (isTeamEvent(e)) {
+    const mine = teamOf(e, store.userID); // first
+    return [mine, ...e.teams.filter(t => t !== mine)].map(t => listCard(t.name, t.playerIDs.map(id => `<div class="list-row"><div class="opponent">${avatar(id, 40)}<b>${esc(store.player(id).name)}</b></div></div>`), t === mine ? 'Your team' : '')).join('');
+  }
+  const all = e.playerIDs.map(id => store.player(id)).sort((a, b) => a.name.localeCompare(b.name));
+  return listCard(`${all.length} Players`, all.map(p => {
+    const n = store.handicapStrokes(e, p.id);
+    return rowButton('push', `player/${p.id}`, `<div class="opponent">${avatar(p.id, 40)}<div><b>${esc(p.name)}</b><p class="sub soft">${store.index(p.id).toFixed(1)} handicap, ${n} ${n === 1 ? 'stroke' : 'strokes'} here</p></div></div>`, p.id === store.userID);
+  }), 'Sample handicaps, not from GHIN. Tap a player to see more.');
+}
+
+/** Hole by hole scores for a whole round, nine holes at a time. A team's shows which score counted. */
+function roundCard(e, ids) {
+  const isTeam = isTeamEvent(e), holes = holesOf(e), cards = ids.map(id => store.card(e, id).strokes), best = bestBall(cards);
+  const total = all => { const saved = all.filter(x => x != null); return saved.length ? saved.reduce((a, b) => a + b, 0) : ''; };
+  const line = (title, values, end, extra = '') => `<div class="line ${extra}"><span>${title}</span>${values.map(v => `<span>${v ?? ''}</span>`).join('')}<b>${end}</b></div>`;
+  const nines = [0, 9].filter(from => from < e.holeCount).map(from => {
+    const nine = all => all.slice(from, from + 9);
+    const pars = [['mens', 'M'], ['womens', 'F']].filter(([tees]) => ids.some(id => store.player(id).tees === tees)).map(([tees, letter]) => { const all = nine(holes).map(h => (tees === 'womens' ? h.womensPar : h.par)); return line(`Par (${letter})`, all, total(all)); });
+    const scores = ids.map((id, i) => {
+      const mine = nine(cards[i]), par = nine(parsFor(e, store.player(id))), counts = mine.map((x, h) => isTeam && x != null && x === best[from + h]);
+      const spoken = mine.flatMap((x, h) => (x == null ? [] : [`hole ${holes[from + h].number}, ${x}${counts[h] ? ', counted' : ''}`]));
+      const cells = mine.map((x, h) => { const over = (x ?? par[h]) - par[h]; return `<i class="mark${counts[h] ? ' won' : ''}${over < 0 ? ' under' : over > 0 ? ' over' : ''}${Math.abs(over) > 1 ? ' double' : ''}">${x ?? ''}</i>`; });
+      return `<div role="img" aria-label="${esc(first(id))}: ${spoken.length ? `${spoken.join('; ')}. Total ${total(mine)}` : 'no scores yet'}">${line(esc(first(id)), cells, total(mine), 'scores')}</div>`;
+    });
+    return `<div class="nine">${line('HOLE', nine(holes).map(h => h.number), from ? 'In' : 'Out', 'head')}${pars.join('')}${scores.join('')}${isTeam ? line('Team', nine(best), total(nine(best)), 'head') : ''}</div>`;
+  });
+  return `<section class="list"><h2>Scorecard</h2>${isTeam ? '<p class="sub soft">Green is the lowest score on the hole, the one that counts.</p>' : ''}<div class="card"><div class="table">${nines.join('')}</div></div></section>`;
+}
+
+/** How a team's total was made, hole by hole. */
+function teamRound(e, team) {
+  const rows = store.teamLeaderboard(e), row = rows.find(r => r.team.id === team.id), cards = team.playerIDs.map(id => store.card(e, id).strokes), best = bestBall(cards);
+  return `<h2>${team.name}</h2>${row ? listCard('Score', factRows([['Place', `${row.label} of ${rows.length}`], ['Team best ball', `${row.total} strokes`], [`Compared to par ${coursePar}`, toPar(row.total, coursePar)]])) : "<p>The team's total counts once every hole is scored and submitted.</p>"}
+    ${roundCard(e, team.playerIDs)}${listCard('Scores That Counted', factRows(team.playerIDs.map((id, i) => { const n = cards[i].filter((x, h) => x != null && x === best[h]).length; return [esc(store.player(id).name), n === 1 ? '1 hole' : `${n} holes`]; })), 'When golfers tie for the lowest score on a hole, it counts for each of them here.')}`;
 }
 
 const sampleNote = () => label(info(18), 'Sample handicaps, not from GHIN', 'small');
 const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-function playerRows() {
-  const found = store.myTournament.playerIDs.map(id => store.player(id)).filter(p => plain(p.name).includes(plain(state.find.trim())))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  return found.map(p => {
-    const record = store.handicap(p.id);
-    return `<button class="card row" ${act('push', `player/${p.id}`)}><span><b class="t3">${p.name}</b><span class="soft">${record.roundsThisYear} rounds this year</span></span><span class="points"><b class="t2">${record.index.toFixed(1)}</b><span class="callout">handicap</span></span></button>`;
-  }).join('') || '<p class="t3">No player with that name.</p>';
-}
 
 function playerDetail(id) {
   const r = store.handicap(id);
@@ -501,10 +567,11 @@ const TOPICS = {
   keeping: ['Keeping score', 'Count every swing at the ball, plus any penalty strokes.', 'Each hole starts at par. Tap + or − to match what you made.', 'After the last hole, check your card and submit it.'],
   dots: ['What the circles mean', "The row under each golfer's name has one circle for every hole.", 'Green check: won the hole. Red X: lost the hole. Gray dash: tied. Solid gray: being played.', 'Handicap strokes are already counted.', 'The highest score you can enter on a hole is double par.'],
   scorecard: ['Reading the scorecard', 'Green: that golfer won the hole.', 'Circle: 1 under par. Two circles: 2 or more under.', 'Square: 1 over par. Two squares: 2 or more over.', 'A small dot under a score: that golfer gets a handicap stroke there.', 'A star (*): the league director changed that score. The reason is below the card.', "HCP ranks the holes from hardest (1) to easiest (18). M and F are men's and women's par."],
-  tournament: ['How the tournament works', 'Everyone plays 18 holes on their own score.', 'Net uses your handicap. Gross does not. The lowest score leads each list.'],
+  tournament: ['How the tournament works', 'Everyone plays 18 holes and keeps their own score.', 'Your net score is your strokes minus your handicap strokes. With 90 strokes and 12 handicap strokes, your net score is 78.', 'The lowest net score wins. Equal scores share a place.'],
+  bestBall: ['How the fundraiser works', 'You play in a team of four. Everyone plays their own ball for 18 holes.', "On each hole, only the team's lowest score counts. That is called best ball.", "Handicaps aren't used, so anyone can play, even without one.", 'The team with the lowest total wins. Equal totals share a place.', 'One person can keep score for the whole team.', 'On the scorecard, green is the score that counted.'],
   handicap: ['What is a handicap?', 'It is a number that lets golfers of different skill play a fair match.', 'A higher handicap gets more strokes taken off its score.', "Tap Search to see anyone's handicap and how often they play."],
 };
-const rules = e => (e.kind === 'league' ? ['matchPlay', 'strokes', 'keeping', 'corrections', 'dots', 'scorecard', 'handicap'] : ['keeping', 'tournament', 'handicap'])
+const rules = e => (e.kind === 'league' ? ['matchPlay', 'strokes', 'keeping', 'corrections', 'dots', 'scorecard', 'handicap'] : isTeamEvent(e) ? ['bestBall', 'keeping'] : ['tournament', 'keeping', 'handicap'])
   .map(key => { const [title, ...lines] = TOPICS[key]; return card(`<h2>${title}</h2>${lines.map(l => `<p class="t3">${l}</p>`).join('')}`); }).join('');
 
 // MARK: Scoring
@@ -586,11 +653,12 @@ function leagueEntry(s) {
 const coverBar = e => `<header class="bar"><button class="glass" ${act('back')}>Close</button><h1>${e.name}</h1><button class="glass" ${act('rules')}>Rules</button></header>`;
 
 function tournamentEntry(s) {
-  const holes = holesOf(s.event), next = nextHole(s), id = s.ids[0];
+  const holes = holesOf(s.event), next = nextHole(s);
   return {
     top: coverBar(s.event), cls: 'pushed', key: `hole${s.hole}`,
     body: `<div class="hole-title" aria-live="polite"><h2 class="huge">Hole ${holes[s.hole].number}</h2><p class="t2 semi soft">${parLabel(s, s.hole)}</p></div>
-      <div class="card solo"><div><b class="t3">${esc(store.player(id).name)}</b><p class="soft">${holeName(s.strokes[id], parOf(s, id, s.hole))}</p></div>${stepButton(id, -1, s.strokes[id] <= 1)}${strokeCount(s, id)}${stepButton(id, 1, s.strokes[id] >= 15)}</div>
+      ${s.ids.map(id => `<div class="card solo"><div><b class="t3">${esc(store.player(id).name)}</b><p class="soft">${holeName(s.strokes[id], parOf(s, id, s.hole))}</p></div>${stepButton(id, -1, s.strokes[id] <= 1)}${strokeCount(s, id)}${stepButton(id, 1, s.strokes[id] >= 15)}</div>`).join('')}
+      ${isTeamEvent(s.event) ? card(`<p class="fact">Team score on this hole<b class="t1">${Math.min(...s.ids.map(id => s.strokes[id]))}</b></p>`, 'mine team-score') : ''}
       <p class="callout soft center">Scores start at par. Tap + or − to change them.</p>${saveError()}`,
     bottom: `${s.hole ? button(`Previous Hole (${holes[s.hole - 1].number})`, 'previousHole', '', { plain: true }) : ''}${button(next == null ? 'Review Scores' : `Go to Hole ${holes[next].number}`, 'nextHole')}`,
   };
@@ -603,7 +671,7 @@ function review(s) {
     body: `<h2 class="huge">Check your scores</h2>${card(cards.map(({ id, strokes }) => {
       const gross = strokes.includes(null) ? null : strokes.reduce((a, b) => a + b, 0);
       return `<p class="fact">${esc(store.player(id).name)}<b>${gross == null ? '' : `${gross}&nbsp; (${toPar(gross, parFor(s.event, store.player(id)))})`}</b></p>`;
-    }).join(''))}<p class="headline">Tap a hole to fix it</p>
+    }).join('') + (isTeamEvent(s.event) && !unsaved(s).length ? `<p class="fact team-total">Team best ball<b>${bestBall(cards.map(c => c.strokes)).reduce((a, b) => a + b, 0)}</b></p>` : ''))}<p class="headline">Tap a hole to fix it</p>
       ${holesOf(s.event).map((h, i) => `<button class="card review" ${act('fixHole', i)}><span class="t3"><b>Hole ${h.number}</b> <span class="soft">${parLabel(s, i)}</span>${icon('pencil', 20)}</span><span class="semi">${cards.map(c => `<span>${esc(first(c.id))} ${c.strokes[i] ?? '–'}</span>`).join('')}</span></button>`).join('')}`,
     bottom: button('Submit final scores', 'submit', '', { off: unsaved(s).length > 0 }),
   };
@@ -648,6 +716,7 @@ function scorecard(s) {
 /** Each sheet: its title, the button that closes it, and what it shows. */
 const sheets = {
   golferWeek: ({ event, id }) => ({ title: event.name, left: 'x', body: golferWeek(event, id) }),
+  teamRound: ({ event, team }) => ({ title: event.name, left: 'x', body: teamRound(event, team) }),
   teamSeason: ({ id }) => { const team = teams.find(t => t.id === id); return { title: team.name, left: 'x', body: teamSeason(team) }; },
   makeup: ({ id }) => ({ title: 'Schedule Makeup', left: 'x', body: makeup(id) }),
   leagueRules: () => ({
@@ -655,13 +724,13 @@ const sheets = {
     body: `${label(info(18), 'Sample rules. Your league director will add the real ones.', 'small')}${listCard('Local Rules', localRules.map(([title, text]) => `<div class="list-row rule"><h3>${title}</h3><p>${text}</p></div>`))}
       <p>For everything else, play by the USGA Rules of Golf.</p><a class="link-out" href="https://www.usga.org/rules-hub.html" target="_blank" rel="noopener">USGA Rules of Golf${icon('out', 20, 2)}</a>`,
   }),
-  contact: sheet => ({ title: 'Contact League', left: 'x', body: contact(sheet) }),
+  contact: sheet => ({ title: sheet.title, left: 'x', body: contact(sheet) }),
   scorecard: ({ session }) => ({ title: session.showsResult ? session.event.name : 'Scorecard', left: 'x', cls: 'white', body: scorecard(session) }),
   stop: () => ({
     title: 'Stop scoring?', large: true, cls: 'stop',
     body: `<p class="t3">Finish later keeps every score. You can pick up at the same hole.</p>${button('Keep Scoring', 'back')}${button('Finish Later', 'finishLater', '', { plain: true })}<button class="erase" ${act('deleteScores')}>Delete These Scores</button>`,
   }),
-  rules: ({ event }) => ({ title: 'Rules', right: 'Done', large: true, body: rules(event) }),
+  rules: ({ event, title = 'Rules' }) => ({ title, right: 'Done', large: true, body: rules(event) }),
   /** From an event's page: who gets handicap strokes in this match, then the rules. */
   details: ({ event: e }) => {
     const m = store.matchup(e);
@@ -803,10 +872,10 @@ function drawSearch() {
   const team = p => store.team(p.id)?.name ?? 'Not in a league';
   const all = [...store.players].sort((a, b) => a.name.localeCompare(b.name)), byName = all.filter(p => hasWord(p.name));
   const found = [...byName, ...all.filter(p => !byName.includes(p) && hasWord(team(p)))];
-  const event = store.myTournament && hasWord(`${store.myTournament.name} Tournament`) ? store.myTournament : null;
+  const events = store.myTournaments.filter(t => hasWord(`${t.name} ${kindLabel(t)}`));
   const row = (mark, title, detail, action, value) => `<button ${act(action, value)}>${mark}<span><b class="t3">${title}</b><span class="soft">${detail}</span></span></button>`;
-  drawer.innerHTML = `<h2 class="headline soft">Suggestions</h2>${event ? row(flagIcon, event.name, 'Tournament', 'openTournament') : ''}${found.map(p => row(personIcon, p.name, team(p), 'openPlayer', p.id)).join('')}
-    ${event || found.length ? '' : `<p class="t3" role="status">${store.isNew ? 'Join a league to search for its players.' : `Nothing matches “${esc(search.query.trim())}”.`}</p>`}`;
+  drawer.innerHTML = `<h2 class="headline soft">Suggestions</h2>${events.map(t => row(flagIcon, t.name, isTeamEvent(t) ? 'Fundraiser Tournament' : 'Tournament', 'openTournament', t.id)).join('')}${found.map(p => row(personIcon, p.name, team(p), 'openPlayer', p.id)).join('')}
+    ${events.length || found.length ? '' : `<p class="t3" role="status">${store.isNew ? 'Join a league to search for its players.' : `Nothing matches “${esc(search.query.trim())}”.`}</p>`}`;
 }
 
 function closeSearch() {
@@ -901,7 +970,11 @@ const actions = {
     };
   },
   week: by => { state.week += Number(by); },
-  leagueSection: v => { state.leagueSection = v; }, tourSection: v => { state.tourSection = v; }, ranking: v => { state.ranking = v; },
+  leagueSection: v => { state.leagueSection = v; }, tourSection: v => { state.tourSection = v; },
+  tour: by => { const all = store.myTournaments; state.tour = all[Math.max(0, all.findIndex(t => t.id === state.tour)) + Number(by)].id; },
+  teamRound: v => { const [id, team] = v.split('/'), event = eventByID(id); openSheet({ name: 'teamRound', event, team: event.teams.find(t => t.id === team) }); },
+  tournamentRules: id => openSheet({ name: 'rules', event: eventByID(id), title: 'Tournament Rules' }),
+  contactTournament: id => { const e = eventByID(id); openSheet({ name: 'contact', step: 'write', message: '', filledIn: '', title: 'Contact Director', director: e.director, role: 'tournament director', about: e.name }); },
   request: name => store.toggleRequest(name),
   profiles: () => openSheet({ name: 'profiles' }),
   connect: () => openSheet({ name: 'connect', step: 'code' }),
@@ -913,11 +986,11 @@ const actions = {
     const [id, matchup, shows] = v.split('/'), event = store.weeks.find(w => w.id === id), m = event.matchups.find(x => x.id === matchup);
     openSheet({ name: 'scorecard', session: { event, ids: inMatch(m), showsResult: !!shows || !!store.result(event, m) } });
   },
-  golferWeek: v => { const [week, id] = v.split('/'); openSheet({ name: 'golferWeek', event: store.weeks.find(w => w.id === week), id }); },
+  golferWeek: v => { const [week, id] = v.split('/'); openSheet({ name: 'golferWeek', event: eventByID(week), id }); },
   teamSeason: id => openSheet({ name: 'teamSeason', id }),
   makeup: id => openSheet({ name: 'makeup', id }),
   leagueRules: () => openSheet({ name: 'leagueRules' }),
-  contact: topic => { const s = { name: 'contact', step: 'write', message: '', filledIn: '' }; if (topic) startMessage(s, topic); openSheet(s); },
+  contact: topic => { const s = { name: 'contact', title: 'Contact League', director: league.director, role: 'league director', about: store.season[state.week].name, step: 'write', message: '', filledIn: '' }; if (topic) startMessage(s, topic); openSheet(s); },
   contactTopic: topic => startMessage(state.sheet, topic),
   sendMessage: () => { state.sheet.step = 'sent'; },
   profile: id => { if (id !== store.profile?.id) start(new Store(id, { storage })); else state.sheet = null; },
@@ -952,7 +1025,7 @@ const actions = {
   },
   search: () => { state.search = { query: '', isTyping: false }; if (!isPhone.matches) requestAnimationFrame(() => $('#search').focus()); },
   closeSearch,
-  openTournament: () => { closeSearch(); state.tab = 'tournaments'; },
+  openTournament: id => { closeSearch(); state.tab = 'tournaments'; state.tour = id; },
   openPlayer: id => openSheet({ name: 'player', id }),
 };
 
@@ -964,7 +1037,6 @@ app.addEventListener('click', event => {
 });
 app.addEventListener('input', ({ target }) => {
   if (target.id === 'search') { Object.assign(state.search, { query: target.value, isTyping: true }); drawSearch(); }
-  if (target.id === 'find') { state.find = target.value; $('#found').innerHTML = playerRows(); }
   if (target.id === 'message') { state.sheet.message = target.value; $('[data-a="sendMessage"]').disabled = !target.value.trim(); }
   if (target.id === 'code') { state.sheet.code = target.value; $('#code-go').disabled = !target.value.trim(); $('#code-problem').textContent = ''; }
 });

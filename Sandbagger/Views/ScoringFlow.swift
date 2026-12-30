@@ -80,7 +80,7 @@ private extension LeagueStore {
     func openSession(for event: Event) -> ScoringSession? {
         switch status(of: event) {
         case .underway(let session, _): session
-        case .ready(let open) where open.count == 1: ScoringSession(event: event, playerIDs: open)
+        case .ready(let open) where open.count == 1 || event.kind == .tournament: ScoringSession(event: event, playerIDs: open)
         default: nil
         }
     }

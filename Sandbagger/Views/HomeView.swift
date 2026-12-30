@@ -103,7 +103,7 @@ extension Event {
     var kindLabel: String {
         switch kind {
         case .league: "LEAGUE: \(name)"
-        case .tournament: "TOURNAMENT"
+        case .tournament: isTeamTournament ? "FUNDRAISER TOURNAMENT" : "TOURNAMENT"
         case .casual: game.map { "CASUAL: \($0.title)" } ?? "CASUAL ROUND"
         }
     }

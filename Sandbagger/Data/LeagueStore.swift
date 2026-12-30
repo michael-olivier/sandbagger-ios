@@ -11,7 +11,6 @@ final class LeagueStore {
     let teams = SampleData.teams
     /// With this week's substitutes in place of the golfers who can't play.
     var weeks: [Event] { SampleData.leagueWeeks.map { $0.substituting(substitutions[$0.id] ?? [:]) } }
-    let tournament = SampleData.tournament
     var currentUserID: String { profile.playerID }
     let handicaps: [String: HandicapRecord]
 
@@ -113,12 +112,12 @@ final class LeagueStore {
     /// This week's league match, only for golfers who play in the league.
     var myWeek: Event? { playsInLeague ? currentWeek : nil }
     /// Nothing to play yet: brand new, or still looking for a league.
-    var isNew: Bool { !isInLeague && myTournament == nil }
+    var isNew: Bool { !isInLeague && myTournaments.isEmpty }
     var requestedLeagues: [League] { SampleData.localLeagues.filter { membership.requestedLeagueIDs.contains($0.id) } }
 
-    /// Everyone this golfer plays with, in the league or the tournament.
+    /// Everyone this golfer plays with, in the league or a tournament.
     var players: [Player] {
-        let entrants = myTournament?.playerIDs ?? []
+        let entrants = myTournaments.flatMap(\.playerIDs)
         return SampleData.everyone.filter {
             entrants.contains($0.id) || isInLeague && SampleData.players.contains($0)
         }
@@ -142,15 +141,15 @@ final class LeagueStore {
         for url in [fileURL, casualURL, favoritesURL, membershipURL, draftsURL, answersURL, substitutesURL, correctionsURL] { try? FileManager.default.removeItem(at: url) }
     }
 
-    /// The tournament, only when this golfer is entered in it.
-    var myTournament: Event? { tournament.playerIDs.contains(currentUserID) ? tournament : nil }
+    /// The tournaments this golfer is entered in, nearest first.
+    var myTournaments: [Event] { SampleData.tournaments.filter { $0.playerIDs.contains(currentUserID) } }
 
     // MARK: Home
 
     /// Everything left to play: a round already underway first, then the nearest date.
     var upcoming: [Event] {
         let casual = Features.casualPlay ? unfinishedCasualRound : nil
-        let all = [casual, myWeek, myTournament].compactMap { $0 } + (playsInLeague ? SampleData.comingWeeks : [])
+        let all = [casual, myWeek].compactMap { $0 } + myTournaments + (playsInLeague ? SampleData.comingWeeks : [])
         let open = all.filter { status(of: $0) != .done }.sorted { $0.date < $1.date }
         func isUnderway(_ event: Event) -> Bool {
             if case .underway = status(of: event) { true } else { false }
@@ -165,7 +164,7 @@ final class LeagueStore {
 
     /// This golfer's newest finished round, from the app or their handicap record.
     var lastRound: (score: Int, date: Date)? {
-        let events = (playsInLeague ? weeks : []) + [myTournament].compactMap { $0 } + finishedCasualRounds
+        let events = (playsInLeague ? weeks : []) + myTournaments + finishedCasualRounds
         let played = events.compactMap { event -> (score: Int, date: Date)? in
             let card = card(event: event, playerID: currentUserID)
             guard let date = card.submittedAt, let gross = card.gross else { return nil }
@@ -179,7 +178,7 @@ final class LeagueStore {
     func status(of event: Event) -> PlayStatus {
         let group = switch event.kind {
         case .league: event.matchup(for: currentUserID)?.playerIDs ?? []
-        case .tournament: event.playerIDs.filter { $0 == currentUserID }
+        case .tournament: event.team(of: currentUserID)?.playerIDs ?? event.playerIDs.filter { $0 == currentUserID }
         case .casual: event.playerIDs
         }
         let open = group.map { card(event: event, playerID: $0) }.filter { !$0.isSubmitted }
@@ -356,6 +355,20 @@ final class LeagueStore {
     func leaderboard(_ event: Event, by ranking: Scoring.Ranking = .net) -> [Scoring.LeaderboardRow] {
         let cards = event.playerIDs.map { card(event: event, playerID: $0) }
         return Scoring.leaderboard(event: event, cards: cards, indexes: indexes, by: ranking)
+    }
+
+    func teamLeaderboard(_ event: Event) -> [Scoring.TeamRow] {
+        Scoring.teamLeaderboard(event: event, cards: event.playerIDs.map { card(event: event, playerID: $0) })
+    }
+
+    /// The team's score on each hole so far.
+    func bestBall(of team: Team, in event: Event) -> [Int?] {
+        Scoring.bestBall(team.playerIDs.map { card(event: event, playerID: $0).strokes })
+    }
+
+    /// Strokes taken off this golfer's total.
+    func handicapStrokes(of playerID: String, in event: Event) -> Int {
+        Scoring.courseHandicap(index: indexes[playerID] ?? 0, course: event.course, holeCount: event.holeCount)
     }
 
     /// `nil` until all four golfers have submitted. `undoing` works out how it stood before some changes, listed oldest first.

@@ -5,7 +5,7 @@ import SwiftUI
 struct SearchView: View {
     let pagePicture: UIImage?
     let isOpen: Bool
-    let onOpenTournament: () -> Void
+    let onOpenTournament: (Event) -> Void
     let onClose: () -> Void
     @Environment(LeagueStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,8 +23,8 @@ struct SearchView: View {
         let byName = sorted.filter { $0.name.hasWord(startingWith: query) }
         return byName + sorted.filter { !byName.contains($0) && teamName($0).hasWord(startingWith: query) }
     }
-    private var tournament: Event? {
-        store.myTournament.flatMap { "\($0.name) Tournament".hasWord(startingWith: query) ? $0 : nil }
+    private var tournaments: [Event] {
+        store.myTournaments.filter { "\($0.name) \($0.kindLabel)".hasWord(startingWith: query) }
     }
 
     var body: some View {
@@ -94,13 +94,13 @@ struct SearchView: View {
                 Text("Suggestions").font(.body2Bold).foregroundStyle(.softText)
                     .padding(.bottom, 4)
                     .accessibilityAddTraits(.isHeader)
-                if let tournament {
-                    row(tournament.name, "Tournament", symbol: "flag.fill", action: onOpenTournament)
+                ForEach(tournaments) { event in
+                    row(event.name, event.kindLabel.capitalized, symbol: "flag.fill") { onOpenTournament(event) }
                 }
                 ForEach(players) { player in
                     row(player.name, teamName(player), symbol: "person.fill") { openPlayer = player }
                 }
-                if tournament == nil, players.isEmpty {
+                if tournaments.isEmpty, players.isEmpty {
                     Text(store.isNew ? "Join a league to search for its players." : "Nothing matches \u{201C}\(query)\u{201D}.").font(.body1).padding(.vertical, 12)
                 }
             }

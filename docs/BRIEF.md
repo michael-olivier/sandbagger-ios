@@ -10,7 +10,7 @@
 3. **Everyday golfers** who want one app for their own rounds and rounds with friends. (Hidden for now: the prototype covers league and tournament play only.)
 
 ## What must be better than Golf Genius
-- Finding things: four fixed tabs (Home, League, Tournaments, Settings) and a separate Search button. Home greets you, shows your handicap, last round and next round, then what is coming up: the nearest event with one button to start, resume or read about it, and smaller cards for the rest. Scores open on the day of the round. League shows your team, the whole league's results week by week, and the standings; tapping a match, golfer or team explains the numbers. League Rules and Contact League are at the bottom. Tournaments holds its own leaders, players and rules. Search opens over the current page and suggests players, teams and tournaments as you type.
+- Finding things: four fixed tabs (Home, League, Tournaments, Settings) and a separate Search button. Home greets you, shows your handicap, last round and next round, then what is coming up: the nearest event with one button to start, resume or read about it, and smaller cards for the rest. Scores open on the day of the round. League shows your team, the whole league's results week by week, and the standings; tapping a match, golfer or team explains the numbers. League Rules and Contact League are at the bottom. Tournaments is laid out the same way, with your round or team, the leaderboard and the players; arrows move between tournaments. Search opens over the current page and suggests players, teams and tournaments as you type.
 - Plain language: every score and point can be explained in a sentence.
 - Suggested scoring: every hole starts at par, then tap up or down.
 - Built for outdoors: high contrast, very large buttons, readable in bright or low sun.
@@ -21,7 +21,7 @@
 | Score entry for yourself or your group, starting at par | Starter version |
 | Weekly league scoreboard, submitted cards only | Starter version |
 | Season standings | Starter version |
-| Tournament leaderboard | Starter version |
+| Tournaments: a true one (net scores with handicaps) and a fundraiser (teams of four, best ball, no handicaps) | Built, sample data |
 | Player handicaps, rounds played, recent scores | Starter version, fake data |
 | League and tournament rules | Placeholder text |
 | Casual rounds, alone or with friends | Built, then hidden for now: course drawer (nearby, recent, favorites, search) with sample Colorado courses, gross scores, saved on one phone |
@@ -42,6 +42,7 @@ Live scoring, Android, a player website, an admin website for directors, real GH
 ## Rules the starter app assumes (please confirm)
 Carried over from the `golf-league-app` web prototype:
 - Every league and tournament sets its own format. The main example is match play over 9 holes with two-player teams. Net stroke play also works (`LeagueFormat`).
+- True tournaments rank golfers by net score. Fundraisers rank teams by gross best ball: the lowest score on each hole, no handicaps (`TournamentFormat`). A team is ranked once all its scores are submitted. Scrambles aren't built.
 - Each team has an A player and a B player. A plays A, B plays B.
 - The higher handicap gets strokes: the difference between the two 9-hole handicaps, one per hole, starting at the hardest hole being played by the course's stroke index. A 12.1 against an 8.3 gets 2.
 - Strokes are shown as small green dots beside a golfer's name, one each. More than 5 show as one dot and a number. While scoring, only that hole's strokes show. On the scorecard every score keeps room for a dot underneath, so they all line up.

@@ -40,7 +40,7 @@ struct YourTeamBoard: View {
     var body: some View {
         let isStillToCome = store.isStillToCome(event)
         if !isStillToCome, let standing = store.standings(through: event).first(where: { $0.team.id == team.id }) {
-            StandingBanner(standing: standing, title: event.id == store.currentWeek.id ? "Current Standing" : "Standing after \(event.name)")
+            StandingBanner(place: standing.place, placeTitle: standing.placeTitle, title: event.id == store.currentWeek.id ? "Current Standing" : "Standing after \(event.name)")
         }
         weekMatch
         if !isStillToCome {
@@ -88,29 +88,30 @@ struct YourTeamBoard: View {
     }
 }
 
-/// Where the team stands. The top three get a medal.
+/// Where a team or golfer stands. The top three get a medal.
 struct StandingBanner: View {
-    let standing: Scoring.Standing
+    let place: Int
+    let placeTitle: String
     let title: String
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let medal: Color? = switch standing.place {
+        let medal: Color? = switch place {
         case 1: .gold
         case 2: .silver
         case 3: .bronze
         default: nil
         }
         HStack(spacing: 8) {
-            if let medal { Medal(place: standing.place, color: medal) }
+            if let medal { Medal(place: place, color: medal) }
             VStack(spacing: 2) {
                 Text(title).font(.caption)
-                Text(standing.placeTitle).font(.heading3)
+                Text(placeTitle).font(.heading3)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             // Large text needs the room more than a second medal does.
-            if let medal, !typeSize.isAccessibilitySize { Medal(place: standing.place, color: medal) }
+            if let medal, !typeSize.isAccessibilitySize { Medal(place: place, color: medal) }
         }
         .foregroundStyle(medal == nil ? .white : .brandDark)
         .padding(16)
@@ -251,7 +252,7 @@ struct MatchPoints: View {
     }
 }
 
-/// One golfer's place and net score for a week.
+/// One golfer's place and net score for a league week or a tournament.
 struct GolferRow: View {
     let event: Event
     let row: Scoring.LeaderboardRow

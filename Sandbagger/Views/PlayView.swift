@@ -32,7 +32,7 @@ struct PlayView: View {
                 Page {
                     EventFacts(event: round)
                     if let game = round.game { GameNote(game: game) }
-                    LeaderboardList(rows: store.leaderboard(round, by: .gross), ranking: .gross, event: round)
+                    LeaderboardList(rows: store.leaderboard(round, by: .gross), event: round)
                 }
                 .navigationTitle(round.name)
             }

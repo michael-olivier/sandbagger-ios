@@ -68,7 +68,7 @@ struct LeagueView: View {
             case .team(let team): TeamSeasonSheet(team: team)
             case .makeup(let match): MakeupSheet(match: match) { self.sheet = .contact(.makeup) }
             case .rules: LeagueRulesSheet()
-            case .contact(let topic): ContactLeagueSheet(topic: topic, week: store.season[weekIndex])
+            case .contact(let topic): ContactLeagueSheet(league: store.league, topic: topic, week: store.season[weekIndex])
             }
         }
     }
@@ -99,20 +99,25 @@ struct LeagueView: View {
     }
 }
 
-/// The week on screen, with a button on each side to move through the season.
+/// The week on screen, with a button on each side to move through the season. Tournaments use it too.
 struct WeekPicker: View {
     let weeks: [Event]
     @Binding var index: Int
+    var noun = "week"
+    /// One more line under the date.
+    var detail: String?
 
     var body: some View {
         HStack {
-            button("chevron.left", by: -1, label: "Previous week")
+            if weeks.count > 1 { button("chevron.left", by: -1, label: "Previous \(noun)") }
             VStack {
                 Text(weeks[index].name).font(.heading3).accessibilityAddTraits(.isHeader)
                 Text(weeks[index].date.formatted(.dateTime.month().day())).font(.caption)
+                if let detail { Text(detail).font(.caption) }
             }
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            button("chevron.right", by: 1, label: "Next week")
+            if weeks.count > 1 { button("chevron.right", by: 1, label: "Next \(noun)") }
         }
     }
 

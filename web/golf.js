@@ -84,14 +84,27 @@ export const contactTopics = {
   'Schedule a makeup': () => 'Our match still has to be made up. We can play on ',
   'Something else': () => '',
 };
-const tournament = {
+/** A true tournament: everyone plays their own round, and handicaps count. */
+const classic = {
   id: 'classic', name: 'Sandbagger Classic', kind: 'tournament', date: day(0, 17, 30), course, holeCount: 18, matchups: [],
   playerIDs: [...leaguePlayers.map(p => p.id).filter(id => id !== 'p2' && id !== 'p7'), 'p16'],
+  format: 'net', teams: [], director: 'Pat Morgan',
 };
-const events = [...regularWeeks, tournament];
+/** A fundraiser: teams of four, and no handicaps. Only the team's lowest score on each hole counts. */
+const fundraiser = {
+  id: 'kids', name: 'Fore the Kids', kind: 'tournament', date: day(0, 18, 0), course, holeCount: 18, matchups: [],
+  format: 'bestBall', director: 'Maria Santos', cause: 'Junior golf lessons',
+  teams: [
+    ['The Fairway Four', 'p0', 'p1', 'p4', 'p5'], ['Main Street Hardware', 'p3', 'p6', 'p8', 'p19'],
+    ['Sand Trap Cafe', 'p9', 'p10', 'p11', 'p12'], ['Par-Tee People', 'p13', 'p14', 'p15', 'p20'],
+  ].map(([name, ...playerIDs], i) => ({ id: `f${i}`, name, playerIDs })),
+};
+fundraiser.playerIDs = fundraiser.teams.flatMap(t => t.playerIDs);
+export const tournaments = [classic, fundraiser];
+const events = [...regularWeeks, ...tournaments];
 
 export const profiles = [
-  ['leagueAndTournament', 'p0', 'Plays in a league and directs it, with a tournament coming up'],
+  ['leagueAndTournament', 'p0', 'Plays in a league and directs it, with two tournaments coming up'],
   ['leagueOnly', 'p2', 'In a league, no tournament'],
   ['justJoined', 'p7', 'Just joined a league, first time in the app'],
   ['tournamentOnly', 'p16', 'Plays one tournament a year'],
@@ -108,6 +121,12 @@ const round = x => Math.sign(x) * Math.round(Math.abs(x));
 export const holesOf = event => (event.isBackNine ? HOLES.slice(-event.holeCount) : HOLES.slice(0, event.holeCount));
 export const parsFor = (event, player) => holesOf(event).map(h => (player.tees === 'womens' ? h.womensPar : h.par));
 export const parFor = (event, player) => sum(parsFor(event, player));
+
+export const coursePar = sum(PARS);
+export const teamOf = (event, id) => event.teams?.find(t => t.playerIDs.includes(id));
+export const isTeamEvent = event => event.format === 'bestBall';
+/** The lowest score on each hole. `null` where nobody has one yet. */
+export const bestBall = cards => (cards[0] ?? []).map((_, i) => { const all = cards.map(c => c[i]).filter(x => x != null); return all.length ? Math.min(...all) : null; });
 
 function courseHandicap(index, event) {
   const full = round(index * course.slope / 113 + (course.rating - sum(PARS)));
@@ -144,14 +163,14 @@ function strokesFor(handicap, opponent, holes) {
 
 /** A finished card. A small repeatable number generator keeps sample scores the same on every visit. */
 function finishedCard(event, playerID) {
-  const seat = everyone.findIndex(p => p.id === playerID);
+  const golfers = [...everyone, ...regularSubstitutes], seat = golfers.findIndex(p => p.id === playerID);
   let state = BigInt(seat * 31 + events.indexOf(event) * 101 + 7);
   const next = limit => {
     state = BigInt.asUintN(64, state * 6364136223846793005n + 1442695040888963407n);
     return Number((state >> 33n) % BigInt(limit));
   };
-  const strokes = parsFor(event, everyone[seat]);
-  const extra = courseHandicap(INDEXES[seat], event) + next(7) - 2;
+  const strokes = parsFor(event, golfers[seat]);
+  const extra = courseHandicap(INDEXES[seat] ?? substituteIndexes[playerID], event) + next(7) - 2;
   for (let i = 0; i < extra; i++) strokes[next(strokes.length)] += 1;
   return { strokes, submittedAt: event.date.toISOString() };
 }
@@ -259,11 +278,12 @@ export class Store {
   get playsInLeague() { return this.roles().includes('player'); }
   get isDirector() { return this.roles().includes('director'); }
   get isOnRoster() { return leaguePlayers.includes(this.me); }
-  get isNew() { return !this.isInLeague && !this.myTournament; }
-  get myTournament() { return tournament.playerIDs.includes(this.userID) ? tournament : null; }
+  get isNew() { return !this.isInLeague && !this.myTournaments.length; }
+  /** The tournaments this golfer is entered in, nearest first. */
+  get myTournaments() { return tournaments.filter(t => t.playerIDs.includes(this.userID)); }
   get currentWeek() { return this.weeks[this.weeks.length - 1]; }
   get players() {
-    const entrants = this.myTournament?.playerIDs ?? [];
+    const entrants = this.myTournaments.flatMap(t => t.playerIDs);
     return everyone.filter(p => entrants.includes(p.id) || (this.isInLeague && leaguePlayers.includes(p)));
   }
   connect() { if (this.isOnRoster) { this.isConnected = true; this.save(); } }
@@ -359,7 +379,7 @@ export class Store {
 
   // Home
   get upcoming() {
-    const all = [...(this.playsInLeague ? [this.currentWeek, ...comingWeeks] : []), ...(this.myTournament ? [this.myTournament] : [])];
+    const all = [...(this.playsInLeague ? [this.currentWeek, ...comingWeeks] : []), ...this.myTournaments];
     const open = all.filter(e => this.status(e).is !== 'done').sort((a, b) => a.date - b.date);
     const isUnderway = e => this.status(e).is === 'underway';
     return [...open.filter(isUnderway), ...open.filter(e => !isUnderway(e))];
@@ -368,7 +388,7 @@ export class Store {
     return this.upcoming.filter(e => !this.card(e, this.userID).submittedAt).sort((a, b) => a.date - b.date)[0] ?? null;
   }
   get lastRound() {
-    const played = [...(this.playsInLeague ? this.weeks : []), ...(this.myTournament ? [this.myTournament] : [])]
+    const played = [...(this.playsInLeague ? this.weeks : []), ...this.myTournaments]
       .map(e => this.card(e, this.userID)).filter(c => c.submittedAt)
       .map(c => ({ score: sum(c.strokes), date: new Date(c.submittedAt) }));
     return [...played, ...(this.handicap(this.userID)?.recentRounds ?? [])]
@@ -387,7 +407,7 @@ export class Store {
   /** Whose scores this golfer still has to enter: `ready`, `underway` or `done`. */
   status(event) {
     const group = event.kind === 'league'
-      ? (this.matchup(event) ? inMatch(this.matchup(event)) : []) : event.playerIDs.filter(id => id === this.userID);
+      ? (this.matchup(event) ? inMatch(this.matchup(event)) : []) : teamOf(event, this.userID)?.playerIDs ?? event.playerIDs.filter(id => id === this.userID);
     const open = group.filter(id => !this.card(event, id).submittedAt);
     if (!open.length) return { is: 'done' };
     const started = open.filter(id => this.card(event, id).strokes.some(s => s != null)
@@ -402,7 +422,7 @@ export class Store {
     const key = `${event.id}/${id}`;
     const own = regularWeeks.at(-1).matchups.find(m => inMatch(m).includes(this.userID));
     const isOpen = postponed.some(p => p.event === event.id && p.matchup === this.matchup(event, id)?.id) || (event.id === 'week4' ? id === 'p11' || !!own && inMatch(own).includes(id)
-      : event.id === 'classic' && id === this.userID);
+      : event.id === 'classic' ? id === this.userID : event.id === 'kids' && !!teamOf(event, this.userID)?.playerIDs.includes(id));
     return this.cards[key] ?? (isOpen ? null : finishedCards[key])
       ?? { strokes: Array(event.holeCount).fill(null), submittedAt: null };
   }
@@ -473,6 +493,18 @@ export class Store {
   }
 
   // Results
+  /** Strokes taken off this golfer's total. */
+  handicapStrokes(event, id) { return courseHandicap(this.index(id), event); }
+  /** Teams by total best ball, with no handicaps. A team is listed once everyone on it has submitted. */
+  teamLeaderboard(event) {
+    const rows = (event.teams ?? []).filter(t => t.playerIDs.every(id => this.card(event, id).submittedAt))
+      .map(team => ({ team, total: sum(bestBall(team.playerIDs.map(id => this.card(event, id).strokes))) }))
+      .sort((a, b) => a.total - b.total || (a.team.name < b.team.name ? -1 : 1));
+    return rows.map(r => {
+      const place = rows.findIndex(x => x.total === r.total) + 1, isTied = rows.filter(x => x.total === r.total).length > 1;
+      return { ...r, place, label: `${isTied ? 'T' : ''}${place}`, title: `${isTied ? 'Tied for ' : ''}${ordinal(place)} Place` };
+    });
+  }
   leaderboard(event, ranking = 'net') {
     const rows = event.playerIDs.map(id => ({ id, card: this.card(event, id) })).filter(r => r.card.submittedAt).map(({ id, card }) => {
       const gross = sum(card.strokes), handicap = courseHandicap(this.index(id), event);
