@@ -160,7 +160,9 @@ b.t1, b.t2, b.t3 { display: block; }
 .next { position: relative; isolation: isolate; flex: none; overflow: hidden; border-radius: 24px; background: var(--green); color: #fff; }
 .next canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
 .photo { height: 212px; background: url(assets/course.jpg) center / cover; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
-.about-next { display: grid; gap: 10px; padding: 24px; }
+.about-next { position: relative; z-index: 0; display: grid; gap: 10px; padding: 24px; }
+/* A soft dark green behind the white text, so it can be read in bright sun. It starts partway up the photo, so it has no visible edge. */
+.about-next::before { content: ''; position: absolute; inset: -100px 0 0; z-index: -1; pointer-events: none; background: linear-gradient(#112E1C00, #112E1C14 31px, #112E1C40 62px, #112E1C6B 93px, #112E1C80 124px); }
 .on-card { width: 100%; padding: 10px 0; }
 .on-card span { display: grid; place-items: center; min-height: 40px; border-radius: 30px; background: #fff; color: var(--black); font-size: 1rem; font-weight: 500; }
 .event { flex: none; display: flex; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }

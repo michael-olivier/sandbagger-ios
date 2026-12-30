@@ -21,10 +21,25 @@ struct NextEventCard: View {
             }
             .foregroundStyle(.white)
             .padding(24)
+            .background { TextShade() }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { CardGradient() }
         .clipShape(.rect(cornerRadius: 24))
+    }
+}
+
+/// A soft dark green behind the white text, so it can be read in bright sun. It starts partway up the photo, so it has no visible edge.
+private struct TextShade: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [0, 0.08, 0.25, 0.42, 0.5].map { .primary900.opacity($0) }, startPoint: .top, endPoint: .bottom)
+                .frame(height: 124)
+            Color.primary900.opacity(0.5)
+        }
+        .padding(.top, -100) // Full strength where the text starts.
+        .accessibilityHidden(true)
     }
 }
 
