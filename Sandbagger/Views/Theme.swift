@@ -70,14 +70,14 @@ extension Color {
 }
 
 /// The text styles in the Sandbagger design system, all in Inter.
-/// Body sizes are Figma's. Its headings (60, 48 and 40) are sized for a big screen, so these are smaller, down to the 24 on its cards.
+/// Body 1 is 18 in Figma, which looked big on a phone, so here it is 16 and stands out by weight. Figma's headings (60, 48 and 40) are sized for a big screen, so these are smaller, down to the 24 on its cards.
 /// Every style grows with the text size chosen in iOS Settings.
 extension Font {
     static let heading1 = inter(34, .bold, .largeTitle)
     static let heading2 = inter(28, .bold, .title)
     static let heading3 = inter(24, .semibold, .title2)
-    static let body1 = inter(18, .medium, .title3)
-    static let body1Bold = inter(18, .bold, .title3)
+    static let body1 = inter(16, .medium, .body)
+    static let body1Bold = inter(16, .bold, .body)
     static let body2 = inter(16, .regular, .body)
     static let body2Medium = inter(16, .medium, .body)
     static let body2Bold = inter(16, .semibold, .body)
