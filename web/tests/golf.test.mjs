@@ -70,6 +70,17 @@ test('stopping keeps an unsaved hole unsaved, and deleting clears the round', ()
   assert.equal(again.status(tournament).is, 'ready');
 });
 
+test('a team is warned only while its own scores are missing', () => {
+  const store = new Store('leagueAndTournament'), week = store.currentWeek, team = store.golfersOf(store.myTeam, week);
+  assert.deepEqual(store.season.map(w => store.owesScores(w)), [false, false, false, true, false, false, false]);
+  team.forEach((id, i) => {
+    for (let h = 0; h < 9; h++) store.saveHole(week, h, { [id]: 4 });
+    store.submit(week, [id]);
+    assert.equal(store.owesScores(week), i === 0);
+  });
+  assert.equal(new Store('director').owesScores(week), false);
+});
+
 test('one person can play and direct', () => {
   assert.deepEqual(michael.roles(), ['player', 'director']);
   assert.deepEqual(michael.roles('Lakewood Nine and Dine'), []);

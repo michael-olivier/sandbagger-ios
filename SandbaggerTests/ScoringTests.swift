@@ -624,6 +624,24 @@ struct LeagueStoreTests {
         #expect(Set(event.playerIDs).count == event.teams.count * 4 && event.playerIDs.count == event.teams.count * 4)
     }
 
+    @Test func ownTeamIsWarnedOnlyWhileItsScoresAreMissing() throws {
+        let store = LeagueStore(fileURL: temporaryFile()), week = store.currentWeek
+        #expect(store.myTeamOwesScores(in: week))
+        #expect(!store.myTeamOwesScores(in: store.weeks[0])) // postponed, not late
+        #expect(!store.myTeamOwesScores(in: store.weeks[1]))
+        #expect(!store.myTeamOwesScores(in: SampleData.comingWeeks[0]))
+        let matchup = try #require(week.matchup(for: "p0"))
+        let team = matchup.home.playerIDs.contains("p0") ? matchup.home.playerIDs : matchup.away.playerIDs
+        for (index, id) in team.enumerated() {
+            for hole in 0..<9 { store.saveHole(hole, strokes: [id: 4], event: week) }
+            store.submit(event: week, playerIDs: [id])
+            #expect(store.myTeamOwesScores(in: week) == (index == 0)) // one teammate is still missing
+        }
+        // The other team's scores are missing, but that isn't this golfer's to fix.
+        #expect(store.result(of: matchup, in: week) == nil)
+        #expect(!LeagueStore(profile: .director, fileURL: temporaryFile()).myTeamOwesScores(in: week))
+    }
+
     @Test func postponedMatchHasNoResultUntilItIsPlayed() throws {
         let store = LeagueStore(fileURL: temporaryFile())
         let (_, week, matchup) = try #require(store.postponed.first)

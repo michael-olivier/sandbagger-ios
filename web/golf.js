@@ -477,6 +477,11 @@ export class Store {
       return { event, matchup: event.matchups.find(m => m.id === matchup), reason };
     });
   }
+  /** Whether this golfer's own team still has scores to submit for a week that has been played. */
+  owesScores(event) {
+    const team = this.myTeam, m = team && this.matchupOf(team, event);
+    return !!m && isOpenForScoring(event) && !postponed.some(p => p.matchup === m.id) && this.golfersOf(team, event).some(id => !this.card(event, id).submittedAt);
+  }
   /** Why a match has no result yet. */
   missing(event, m) {
     if (postponed.some(p => p.matchup === m.id)) return 'Postponed, needs a new day';

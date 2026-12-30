@@ -297,6 +297,25 @@ final class RoundTests: XCTestCase {
         XCTAssertFalse(resume.exists)
     }
 
+    @MainActor func testOwnTeamIsWarnedAboutMissingScores() {
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXL"] {
+            let app = launch("-skipSplash", "-UIPreferredContentSizeCategoryName", size)
+            app.tabBars.buttons["League"].tap()
+            app.buttons["Results"].tap()
+            let match = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fairway Finders' AND label CONTAINS 'No scores submitted yet'")).firstMatch
+            XCTAssertTrue(match.waitForExistence(timeout: 5))
+            for _ in 0..<5 where !match.isHittable { app.swipeUp() }
+            capture(app, "warning-results-\(size.count)")
+            for _ in 0..<5 where !app.buttons["Standings"].isHittable { app.swipeDown() }
+            app.buttons["Standings"].tap()
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Week 4 scores missing'")).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            for _ in 0..<8 where !row.isHittable { app.swipeUp() }
+            app.swipeUp()
+            capture(app, "warning-standings-\(size.count)")
+        }
+    }
+
     @MainActor func testNetTournament() {
         let app = launch("-skipSplash")
         app.tabBars.buttons["Tournaments"].tap()

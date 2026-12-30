@@ -363,7 +363,8 @@ function weekPicker(weeks, index, action, { noun = 'week', detail } = {}) {
 
 /** A titled list on one card, with a line between the rows. */
 const listCard = (title, rows, note = '') => `<section class="list"><h2>${esc(title)}</h2>${note ? `<p class="sub soft">${esc(note)}</p>` : ''}<div class="rows">${rows.join('')}</div></section>`;
-const rowButton = (action, value, html, isMine) => `<button class="list-row${isMine ? ' mine' : ''}" ${act(action, value)}><div>${html}</div>${icon('forward', 16, 3)}</button>`;
+/** `needsAttention` shows the warning color instead of the green. Always say what is missing too. */
+const rowButton = (action, value, html, isMine, needsAttention) => `<button class="list-row${needsAttention ? ' attention' : isMine ? ' mine' : ''}" ${act(action, value)}><div>${html}</div>${icon('forward', 16, 3)}</button>`;
 const plural = points => `${pointsLabel(points)} ${points > 0 && points <= 1 ? 'point' : 'points'}`;
 
 /** Where the team stands. The top three get a medal. */
@@ -378,7 +379,9 @@ function matchPoints(e, m) {
   const line = (name, points, other) => `<p class="team${points > other ? ' won' : ''}"><span>${name}${points > other ? `${check(16)}<span class="hide">Winner</span>` : ''}</span><b>${r ? pointsLabel(points) : ''}</b></p>`;
   return line(m.home.name, r?.homePoints, r?.awayPoints) + line(m.away.name, r?.awayPoints, r?.homePoints);
 }
-const matchRow = (e, m, { caption, isMine } = {}) => rowButton('matchCard', `${e.id}/${m.id}/result`, `${caption ? `<p class="sub soft">${caption}</p>` : ''}${matchPoints(e, m)}${store.result(e, m) ? '' : `<p class="sub soft">${esc(store.missing(e, m))}</p>`}${store.correctionsIn(e, inMatch(m)).length ? `<p class="label adjusted">${pencil(16)}Score adjusted</p>` : ''}`, isMine);
+const missingScores = text => `<p class="label missing">${warning}<span>${esc(text)}</span></p>`;
+const needsMine = (e, m) => !!store.myTeam && store.matchupOf(store.myTeam, e) === m && store.owesScores(e);
+const matchRow = (e, m, { caption, isMine } = {}) => rowButton('matchCard', `${e.id}/${m.id}/result`, `${caption ? `<p class="sub soft">${caption}</p>` : ''}${matchPoints(e, m)}${needsMine(e, m) ? missingScores(store.missing(e, m)) : store.result(e, m) ? '' : `<p class="sub soft">${esc(store.missing(e, m))}</p>`}${store.correctionsIn(e, inMatch(m)).length ? `<p class="label adjusted">${pencil(16)}Score adjusted</p>` : ''}`, isMine, needsMine(e, m));
 const scoreRow = (e, r, caption) => rowButton('golferWeek', `${e.id}/${r.id}`, `<div class="ranked"><b>${r.place}</b><div><p class="semi">${esc(store.player(r.id).name)}</p>${store.isSubstitute(e, r.id) ? '<p class="sub medium">Substitute</p>' : ''}<p class="sub soft">${caption}</p>${store.adjustment(e, r.id) ? `<p class="sub medium">${store.adjustment(e, r.id)}</p>` : ''}</div><b class="t2">${r.net}<span class="hide"> net</span></b></div>`, r.id === store.userID);
 
 /** Matches that still need a new day. They stay listed on the current week until they are played. */
@@ -412,7 +415,7 @@ function resultsBoard(e) {
     ${rows.length ? listCard('Individual Results', rows.map(r => scoreRow(e, r, `${r.gross} strokes, ${r.handicap} handicap`)), 'Net score is on the right: strokes minus handicap. Lowest wins.') : card('<p>No scores have been submitted yet.</p>')}`;
 }
 
-const standingsBoard = () => listCard('Team Standings', store.standings.map(r => rowButton('teamSeason', r.team.id, `<div class="ranked"><b>${r.label}</b><div><p class="semi">${r.team.name}</p><p class="sub soft">${r.record}</p>${store.adjustments(r.team).map(t => `<p class="sub medium">${t}</p>`).join('')}</div><div class="points"><b class="t2">${pointsLabel(r.points)}</b><p class="sub soft">${r.points > 0 && r.points <= 1 ? 'Point' : 'Points'}</p></div></div>`, r.team.id === store.myTeam?.id)), `Through ${store.currentWeek.name}. Tap a team to see every week.`);
+const standingsBoard = () => listCard('Team Standings', store.standings.map(r => rowButton('teamSeason', r.team.id, `<div class="ranked"><b>${r.label}</b><div><p class="semi">${r.team.name}</p><p class="sub soft">${r.record}</p>${r.team.id === store.myTeam?.id && store.owesScores(store.currentWeek) ? missingScores(`${store.currentWeek.name} scores missing`) : ''}${store.adjustments(r.team).map(t => `<p class="sub medium">${t}</p>`).join('')}</div><div class="points"><b class="t2">${pointsLabel(r.points)}</b><p class="sub soft">${r.points > 0 && r.points <= 1 ? 'Point' : 'Points'}</p></div></div>`, r.team.id === store.myTeam?.id, r.team.id === store.myTeam?.id && store.owesScores(store.currentWeek))), `Through ${store.currentWeek.name}. Tap a team to see every week.`);
 
 // MARK: League sheets
 

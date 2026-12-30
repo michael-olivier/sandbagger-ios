@@ -306,6 +306,8 @@ extension View {
 struct RowButtonStyle: ButtonStyle {
     /// The golfer using the phone.
     var isMine = false
+    /// Something is still needed from them. Shown instead of the green, and always with words that say what.
+    var needsAttention = false
 
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 12) {
@@ -313,7 +315,7 @@ struct RowButtonStyle: ButtonStyle {
             Image(systemName: "chevron.right").font(.captionMedium).foregroundStyle(.softText).accessibilityHidden(true)
         }
         .listRow()
-        .background(configuration.isPressed ? Color.neutral200 : isMine ? .brandHighlight : .white)
+        .background(configuration.isPressed ? Color.neutral200 : needsAttention ? .warningFill : isMine ? .brandHighlight : .white)
         .contentShape(.rect)
     }
 }

@@ -31,6 +31,13 @@ extension LeagueStore {
         }
     }
 
+    /// Whether this golfer's own team still has scores to submit for a week that has been played.
+    func myTeamOwesScores(in week: Event) -> Bool {
+        guard let team = myTeam, week.isOpenForScoring, let matchup = matchup(of: team, in: week),
+              !SampleData.postponed.contains(where: { $0.matchupID == matchup.id }) else { return false }
+        return golfers(of: team, in: week).contains { !card(event: week, playerID: $0).isSubmitted }
+    }
+
     // MARK: In words
 
     /// Why a match has no result yet.

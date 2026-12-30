@@ -174,6 +174,7 @@ struct StandingsBoard: View {
     @Environment(LeagueStore.self) private var store
 
     var body: some View {
+        let owesScores = store.myTeamOwesScores(in: store.currentWeek)
         ListCard(title: "Team Standings", note: "Through \(store.currentWeek.name). Tap a team to see every week.", items: store.standings) { row in
             Button { sheet = .team(row.team) } label: {
                 HStack(spacing: 12) {
@@ -181,6 +182,7 @@ struct StandingsBoard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.team.name).font(.body2Bold)
                         Text(row.record).font(.caption).foregroundStyle(.softText)
+                        if owesScores, row.team.id == store.myTeam?.id { MissingScoresLabel(text: "\(store.currentWeek.name) scores missing") }
                         ForEach(store.adjustments(for: row.team), id: \.self) { Text($0).font(.captionMedium) }
                     }
                     Spacer(minLength: 0)
@@ -191,7 +193,7 @@ struct StandingsBoard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            .buttonStyle(RowButtonStyle(isMine: row.team.id == store.myTeam?.id))
+            .buttonStyle(RowButtonStyle(isMine: row.team.id == store.myTeam?.id, needsAttention: owesScores && row.team.id == store.myTeam?.id))
         }
     }
 }
@@ -209,18 +211,32 @@ struct MatchRow: View {
 
     var body: some View {
         let result = store.result(of: matchup, in: event)
+        let needsScores = store.myTeam.map { [matchup.home.id, matchup.away.id].contains($0.id) } == true && store.myTeamOwesScores(in: event)
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 4) {
                 if let caption { Text(caption).font(.caption).foregroundStyle(.softText) }
                 MatchPoints(event: event, matchup: matchup)
-                if result == nil { Text(store.missing(from: matchup, in: event)).font(.caption).foregroundStyle(.softText) }
+                if needsScores {
+                    MissingScoresLabel(text: store.missing(from: matchup, in: event))
+                } else if result == nil {
+                    Text(store.missing(from: matchup, in: event)).font(.caption).foregroundStyle(.softText)
+                }
                 if !store.corrections(in: event, for: matchup.playerIDs).isEmpty {
                     Label("Score adjusted", systemImage: "pencil.circle.fill").font(.captionMedium)
                 }
             }
             .accessibilityElement(children: .combine)
         }
-        .buttonStyle(RowButtonStyle(isMine: isMine))
+        .buttonStyle(RowButtonStyle(isMine: isMine, needsAttention: needsScores))
+    }
+}
+
+/// Says why a row has the warning color.
+private struct MissingScoresLabel: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill").font(.captionMedium).foregroundStyle(Color.warningText)
     }
 }
 

@@ -192,10 +192,10 @@ b.t1, b.t2, b.t3 { display: block; }
 .list-row + .list-row::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 1px solid var(--line); }
 .list-row > div { flex: 1; min-width: 0; display: grid; gap: 4px; } .list-row > .icon { color: var(--soft); }
 .list-row > .opponent { display: flex; gap: 12px; }
-.list-row.mine { background: var(--highlight); } button.list-row:active { background: #F0F0F0; }
+.list-row.mine { background: var(--highlight); } .list-row.attention { background: #FBEDCD; } button.list-row:active { background: #F0F0F0; }
 .list-row.rule, .list-row.week-row { display: grid; gap: 4px; padding: 16px; } .fact.list-row { min-height: 0; justify-content: space-between; font-weight: 400; } .fact.list-row b { font-weight: 600; white-space: normal; text-align: right; }
 .ranked { display: flex !important; align-items: center; gap: 12px !important; font-variant-numeric: tabular-nums; } .ranked > b:first-child { min-width: 40px; } .ranked > div:nth-child(2) { flex: 1; display: grid; gap: 2px; }
-.medium { font-weight: 500; } .label.adjusted { align-items: center; gap: 6px; font-size: .875rem; font-weight: 500; }
+.medium { font-weight: 500; } .label.missing { align-items: center; gap: 6px; font-size: .875rem; font-weight: 500; color: #826219; } .label.missing .icon { flex: none; width: 16px; height: 16px; } .label.adjusted { align-items: center; gap: 6px; font-size: .875rem; font-weight: 500; }
 .flagged { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ends { margin-top: 8px; flex-wrap: nowrap; } .small-button.wide.plain { flex: 1; } .small-button:disabled { opacity: .4; }
 .how { display: grid; gap: 10px; }
