@@ -294,8 +294,10 @@ output { min-width: 32px; text-align: center; font-size: 2.25rem; font-weight: 7
 .picture canvas { position: absolute; left: 25.606%; top: 76.36%; width: 65.455%; height: 20.642%; }
 .shade { position: absolute; inset: 0; background: linear-gradient(var(--dark), rgb(17 46 28 / .25)); opacity: 0; transition: opacity .5s; }
 .log-in { position: absolute; inset: calc(var(--safe-top) - 8px) 0 0; overflow-y: auto; scrollbar-width: none; }
-.log-in > div { min-height: 72%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 12px 24px; }
-.logo { height: 171px; opacity: 0; transition: opacity .5s; } .picture-in .logo, .picture-in .picture, .picture-in .shade { opacity: 1; } .logo-up .logo { transition: transform .6s ease-in-out; }
+.log-in > div { min-height: 72%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 12px 24px; }
+.logo { position: relative; flex: none; width: 168px; opacity: 0; transition: opacity .5s; } .logo img { display: block; width: 100%; }
+.logo img:first-child { position: absolute; bottom: calc(100% + 22px); transform-origin: 50% calc(100% + 22px); } .logo-up .logo img:first-child { transform: scale(0); opacity: 0; transition: transform .6s ease-in-out, opacity .6s ease-in-out; }
+.picture-in .logo, .picture-in .picture, .picture-in .shade { opacity: 1; } .logo-up .logo { transition: transform .6s ease-in-out; }
 #login { width: 100%; display: grid; gap: 14px; opacity: 0; transition: opacity .4s; text-align: center; } .form-in #login { opacity: 1; }
 .fields { border-radius: 8px; background: #fff; color: var(--dark); }
 .fields input { display: block; width: 100%; height: 60px; padding: 0 16px; font-size: 1rem; font-weight: 500; border-radius: 8px; caret-color: var(--green); } .fields input + input { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
@@ -326,7 +328,7 @@ output { min-width: 32px; text-align: center; font-size: 2.25rem; font-weight: 7
   .sheet { top: calc(var(--safe-top) + 12px); }
   .log-in { top: var(--safe-top); } .preview-note { display: block; }
   .scoring-bar { padding-top: calc(var(--safe-top) + 6px); } .bar { padding-top: calc(var(--safe-top) + 8px); min-height: calc(var(--safe-top) + 60px); }
-  .keyboard { --safe-bottom: 8px; } .keyboard .logo { height: 72px; } .keyboard .log-in > div { justify-content: flex-start; min-height: 0; }
+  .keyboard { --safe-bottom: 8px; } .keyboard .log-in > div { justify-content: flex-start; min-height: 0; }
 }
 @media (max-width: 400px) { .white .content { padding-left: 14px; padding-right: 14px; } }
 @media (max-width: 370px) {

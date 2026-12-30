@@ -671,9 +671,9 @@ final class RoundTests: XCTestCase {
         XCTAssertTrue(submit.waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1)
         capture(app, "login")
-        // The logo stays, smaller, above the form.
-        XCTAssertEqual(logo.frame.width, 112, accuracy: 2)
-        XCTAssertEqual(logo.frame.height, 171, accuracy: 2)
+        // Only the name stays, at the size it had in the full logo, above the form.
+        XCTAssertEqual(logo.frame.width, 168, accuracy: 2)
+        XCTAssertEqual(logo.frame.height, 24.5, accuracy: 2)
         XCTAssertLessThan(logo.frame.maxY, app.textFields["Username"].frame.minY)
 
         XCTAssertFalse(submit.isEnabled)

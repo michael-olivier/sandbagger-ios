@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The logo, and below it the form for logging in or signing up. Sits over the splash picture.
+/// The logo, which becomes just the name, and below it the form for logging in or signing up. Sits over the splash picture.
 struct LogInForm: View {
     enum Stage { case hidden, logoOnly, logoMoving, open, closed }
     enum Mode { case logIn, signUp }
@@ -35,11 +35,12 @@ struct LogInForm: View {
             let fullHeight = max(tallest, screen.size.height)
             let isKeyboardUp = screen.size.height < fullHeight - 100
             ScrollView {
-                VStack(spacing: 20) {
-                    logo(isKeyboardUp: isKeyboardUp)
+                VStack(spacing: 32) {
+                    logo
                     // Takes up its room while the logo moves, but stays unseen until the logo is in place.
                     if stage != .hidden && stage != .logoOnly {
                         form
+                            .fixedSize(horizontal: false, vertical: true) // Never cuts its words short.
                             .opacity(stage == .open ? 1 : 0)
                             .transition(.identity)
                     }
@@ -59,19 +60,23 @@ struct LogInForm: View {
         .allowsHitTesting(stage == .open)
     }
 
-    /// Large on its own, then small above the form, and smaller still while the keyboard is up.
-    private func logo(isKeyboardUp: Bool) -> some View {
-        let height: Double = switch stage {
-        case .hidden, .logoOnly: 256
-        case .logoMoving, .open, .closed: isKeyboardUp ? 72 : 171 // 171 tall is 112 wide
+    /// The full logo on its own. Then only the name stays, at the same size, while the icon shrinks into it and fades out.
+    private var logo: some View {
+        let isFull = stage == .hidden || stage == .logoOnly
+        return VStack(spacing: 0) {
+            Image(decorative: "SplashIcon")
+                .resizable().scaledToFit()
+                .frame(height: isFull ? 209 : 0)
+                .padding(.bottom, isFull ? 22 : 0)
+                .opacity(isFull ? 1 : 0)
+            Image("SplashName")
+                .resizable().scaledToFit()
+                .frame(width: 168)
+                .accessibilityLabel("Sandbagger")
+                .accessibilityIdentifier("splashLogo")
         }
-        return Image("SplashLogo")
-            .resizable().scaledToFit()
-            .frame(height: height)
-            .scaleEffect(stage == .hidden && !reduceMotion ? 0.9 : 1)
-            .opacity(stage == .hidden ? 0 : 1)
-            .accessibilityLabel("Sandbagger")
-            .accessibilityIdentifier("splashLogo")
+        .scaleEffect(stage == .hidden && !reduceMotion ? 0.9 : 1)
+        .opacity(stage == .hidden ? 0 : 1)
     }
 
     private var form: some View {

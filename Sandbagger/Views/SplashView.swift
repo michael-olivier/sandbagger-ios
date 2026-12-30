@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shown once when the app opens: the logo, then log in or sign up below it, the ball dropping in the cup, and a fade to the app.
+/// Shown once when the app opens: the logo, then log in or sign up below its name, the ball dropping in the cup, and a fade to the app.
 /// It sits on top of the app. Home opens behind it once someone logs in.
 struct SplashView: View {
     /// Logs in or signs up. Returns what went wrong, or nil once the golfer is in.
@@ -71,7 +71,7 @@ struct SplashView: View {
     private func open() async {
         do {
             try await show(.logo, fade: 0.5, hold: 1.2)
-            // The logo shrinks and slides up first. Only then does the form fade in below it.
+            // The icon shrinks away as the name slides up. Only then does the form fade in below it.
             try await show(.logoMoving, fade: 0.6, hold: 0.1)
             try await show(.logIn, fade: 0.4, hold: 0)
         } catch {

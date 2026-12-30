@@ -910,7 +910,7 @@ async function openSplash() {
   splash = document.createElement('div');
   splash.className = 'splash';
   splash.innerHTML = `<div class="picture"><div><img src="assets/splash.jpg" alt=""><canvas width="526" height="360"></canvas></div></div><div class="shade"></div>
-    <div class="log-in"><div><img class="logo" src="assets/logo.png" alt="Sandbagger"><form id="login" inert>${formHTML()}</form></div></div>`;
+    <div class="log-in"><div><div class="logo"><img src="assets/logo-icon.png" alt=""><img src="assets/logo-name.png" alt="Sandbagger"></div><form id="login" inert>${formHTML()}</form></div></div>`;
   $('#screen').append(splash);
   const form = $('#login', splash), logo = $('.logo', splash);
   form.addEventListener('submit', event => { event.preventDefault(); submitLogIn(); });
@@ -921,10 +921,10 @@ async function openSplash() {
     mode = mode === 'logIn' ? 'signUp' : 'logIn';
     form.innerHTML = formHTML(); $('#username').value = name; $('#username').focus({ preventScroll: true });
   });
-  await Promise.all([loadImage('assets/splash.jpg'), loadImage('assets/logo.png')]);
-  // Large and in the middle first, then up to its place above the form.
+  await Promise.all([loadImage('assets/splash.jpg'), loadImage('assets/logo-icon.png'), loadImage('assets/logo-name.png')]);
+  // The full logo in the middle first. Then the name moves up above the form, and the icon shrinks into it and fades out.
   const area = $('.log-in > div', splash);
-  logo.style.transform = `translateY(${area.clientHeight / 2 - (logo.offsetTop + logo.offsetHeight / 2)}px) scale(${256 / logo.offsetHeight})`;
+  logo.style.transform = `translateY(${area.clientHeight / 2 + 256 / 2 - (logo.offsetTop + logo.offsetHeight)}px)`;
   void logo.offsetWidth;
   const quick = lessMotion.matches;
   splash.classList.add('picture-in');
