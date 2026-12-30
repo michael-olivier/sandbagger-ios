@@ -245,7 +245,7 @@ struct ContactLeagueSheet: View {
     }
 
     init(tournament: Event) {
-        self.init(title: "Contact Director", director: tournament.director ?? "", role: "tournament director", way: ContactMethod.text.title,
+        self.init(title: "Contact Director", director: tournament.director?.name ?? "", role: "tournament director", way: ContactMethod.text.title,
                   topics: ContactTopic.allCases.filter { $0 != .makeup }, eventName: tournament.name, topic: nil)
     }
 

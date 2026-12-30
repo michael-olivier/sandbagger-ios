@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     let onScoreLeague: (Event) -> Void
     let onManage: () -> Void
+    let onManageTournament: (Event) -> Void
 
     @Environment(LeagueStore.self) private var store
     @Environment(DemoSession.self) private var session
@@ -32,6 +33,7 @@ struct HomeView: View {
                 }
                 if store.isNew { JoinLeagueCards() }
                 if store.isDirector, !store.playsInLeague { directorCard }
+                DirectedTournaments(onOpen: onManageTournament)
                 if Features.casualPlay, store.unfinishedCasualRound == nil { casualCard }
             }
             .toolbar(.hidden, for: .navigationBar)

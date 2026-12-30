@@ -191,7 +191,8 @@ b.t1, b.t2, b.t3 { display: block; }
 .list-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 16px; }
 .list-row + .list-row::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 1px solid var(--line); }
 .list-row > div { flex: 1; min-width: 0; display: grid; gap: 4px; } .list-row > .icon { color: var(--soft); }
-.list-row > .opponent { display: flex; gap: 12px; }
+.list-row > .opponent { display: flex; gap: 12px; } .pick .empty { flex: none; width: 24px; height: 24px; border: 2px solid var(--soft); border-radius: 50%; } .pick.mine > .icon { flex: none; color: var(--green); } .pick:disabled { opacity: .5; }
+.paying { display: flex !important; align-items: center; justify-content: space-between; gap: 12px; } .opponent > div { min-width: 0; }
 .list-row.mine { background: var(--highlight); } .list-row.attention { background: #FBEDCD; } button.list-row:active { background: #F0F0F0; }
 .list-row.rule, .list-row.week-row { display: grid; gap: 4px; padding: 16px; } .fact.list-row { min-height: 0; justify-content: space-between; font-weight: 400; } .fact.list-row b { font-weight: 600; white-space: normal; text-align: right; }
 .ranked { display: flex !important; align-items: center; gap: 12px !important; font-variant-numeric: tabular-nums; } .ranked > b:first-child { min-width: 40px; } .ranked > div:nth-child(2) { flex: 1; display: grid; gap: 2px; }

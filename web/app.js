@@ -1,6 +1,6 @@
 // The screens of the web preview. Each view returns HTML for its page; taps are handled in `actions`.
 import {
-  Store, league, localLeagues, regularWeeks, profiles, holesOf, parsFor, parFor, toPar, holeName, pointsLabel, list, pairings, inMatch, isOpenForScoring,
+  Store, teamSize, methods, league, localLeagues, regularWeeks, profiles, holesOf, parsFor, parFor, toPar, holeName, pointsLabel, list, pairings, inMatch, isOpenForScoring,
   teams, joinRequests, notConnected, reasons, localRules, contactTopics, ordinal, coursePar, teamOf, isTeamEvent, bestBall,
 } from './golf.js';
 
@@ -84,7 +84,7 @@ const first = id => store.player(id).firstName;
 const holesLabel = e => (e.holeCount === 9 ? (e.isBackNine ? 'Back 9' : 'Front 9') : `${e.holeCount} holes`);
 const shortFacts = e => `${holesLabel(e)} • ${e.sideGame ?? e.course.name}`;
 const kindLabel = e => (e.kind === 'league' ? `LEAGUE: ${e.name}` : isTeamEvent(e) ? 'FUNDRAISER TOURNAMENT' : 'TOURNAMENT');
-const eventByID = id => [...store.weeks, ...store.upcoming, ...store.myTournaments].find(e => e.id === id);
+const eventByID = id => [...store.weeks, ...store.upcoming, ...store.tournaments].find(e => e.id === id);
 const badge = (text, kind) => `<span class="badge ${kind}"><i></i>${text}</span>`;
 
 // MARK: Pages
@@ -105,7 +105,7 @@ const views = {
         ${saveError()}${store.unreadCorrections.map(correctionNotice).join('')}${stats()}
         ${next ? `<div class="heading"><h2>Upcoming</h2><button ${act('push', 'upcoming')}>View All</button></div>${nextCard(next)}${later.slice(0, 3).map(eventRow).join('')}` : ''}
         ${store.isNew ? joinCards() : ''}
-        ${store.isDirector && !store.playsInLeague ? card(`<p class="headline soft">You direct this league</p><h2>${league.name}</h2>${button('Manage League', 'manage')}`) : ''}`,
+        ${store.isDirector && !store.playsInLeague ? card(`<p class="headline soft">You direct this league</p><h2>${league.name}</h2>${button('Manage League', 'manage')}`) : ''}${directedTournaments()}`,
     };
   },
   upcoming: () => titled('Upcoming', store.upcoming.map(eventRow).join(''), { back: true }),
@@ -137,18 +137,21 @@ const views = {
     return page;
   },
   tournaments: () => {
-    const all = store.myTournaments, index = Math.max(0, all.findIndex(t => t.id === state.tour)), e = all[index];
+    const all = store.shownTournaments, index = Math.max(0, all.findIndex(t => t.id === state.tour)), e = all[index];
     if (!e) return titled('Tournaments', card("<h2>You're not in any tournaments yet</h2><p class=\"t3\">Ask the tournament director to add you. It will show up here and on Home.</p>"));
-    const tabs = [['mine', isTeamEvent(e) ? 'Your Team' : 'Your Round'], ['leaders', 'Leaderboard'], ['players', 'Players']];
-    return titled('Tournaments', `${tabStrip('tourSection', state.tourSection, tabs)}
-      ${weekPicker(all, index, 'tour', { noun: 'tournament', detail: formats[e.format][1] })}${{ mine: myTournament, leaders: tournamentLeaders, players: tournamentPlayers }[state.tourSection](e)}
-      <div class="actions ends"><button class="small-button wide plain" ${act('tournamentRules', e.id)}><span>Tournament Rules</span></button>${store.me.name !== e.director ? `<button class="small-button wide plain" ${act('contactTournament', e.id)}><span>Contact Director</span></button>` : ''}</div>`);
+    const directs = store.directs(e);
+    const tabs = [...(e.playerIDs.includes(store.userID) ? [['mine', isTeamEvent(e) ? 'Your Team' : 'Your Round']] : []), ...(directs ? [['manage', 'Manage']] : []), ['leaders', 'Leaderboard'], ['players', 'Players']];
+    const shown = tabs.some(([v]) => v === state.tourSection) ? state.tourSection : tabs[0][0];
+    return titled('Tournaments', `${tabStrip('tourSection', shown, tabs)}
+      ${weekPicker(all, index, 'tour', { noun: 'tournament', detail: formats[e.format][1] })}${{ mine: myTournament, manage: manageTournament, leaders: tournamentLeaders, players: tournamentPlayers }[shown](e)}
+      <div class="actions ends"><button class="small-button wide plain" ${act('tournamentRules', e.id)}><span>Tournament Rules</span></button>${!directs ? `<button class="small-button wide plain" ${act('contactTournament', e.id)}><span>Contact Director</span></button>` : ''}</div>`);
   },
   settings: () => {
     const note = (title, detail) => card(`<h3>${title}</h3><p>${detail}</p>`, 'note');
     return titled('Settings', `<h2>Your profile</h2>
-      <button class="card row" ${act('push', `player/${store.userID}`)}><span><b class="t3">${esc(store.me.name)}</b><span class="soft">${store.isInLeague ? store.place(store.userID) : 'Not in a league'}</span></span>${icon('forward', 20, 3)}</button>
+      <button class="card row" ${act('push', `player/${store.userID}`)}><span><b class="t3">${esc(store.me.name)}</b><span class="soft">${store.isInLeague || store.directedTournaments.length ? store.place(store.userID) : 'Not in a league'}</span></span>${icon('forward', 20, 3)}</button>
       ${store.isInLeague ? note(league.name, `Your ${store.roles().length === 1 ? 'role' : 'roles'}: ${list(store.roles().map(r => r[0].toUpperCase() + r.slice(1)))}<br>League director: ${league.director}`) : ''}
+      ${store.directedTournaments.length ? note('Tournaments', `You direct ${list(store.directedTournaments.map(t => t.name))}`) : ''}
       ${note('Handicap', 'GHIN is not connected yet, so handicaps are samples.')}
       ${note('Your scores', 'Scores you enter are saved only in this browser.')}
       ${note('About this preview', `This is a web preview of the Sandbagger iPhone app. <a href="${CODE_URL}">View the Swift code</a>`)}
@@ -161,6 +164,70 @@ const views = {
       ${asked ? label(check(20), `You asked to join. ${l.director} will reply by email.`) + button('Cancel Request', 'request', l.name, { plain: true, aria: `Cancel Request, ${l.name}` })
         : button('Ask to Join', 'request', l.name, { aria: `Ask to Join, ${l.name}` })}`);
   }).join('')}`, { back: true }),
+  tourPlayers: ({ id }) => {
+    const e = eventByID(id), all = store.byName(e.playerIDs);
+    return titled('Players', `<p class="t3">${e.name}</p>${store.canSetUp(e) ? button('Add From Sandbagger', 'push', `tourAdd/${id}`) + button('Add Someone New', 'push', `tourNew/${id}`, { plain: true }) : `<p>${setupLocked}</p>`}
+      ${listCard(`${all.length} Entered`, all.map(p => {
+        const owed = store.owed(e, p), place = isTeamEvent(e) ? teamOf(e, p)?.name ?? 'No team yet' : handicapNote(p);
+        return rowButton('push', `tourPlayer/${id}~${p}`, playerLine(p, `${place}, ${owed ? `owes $${owed}` : 'paid'}`));
+      }), 'Tap a player for their payment, or to take them out.')}`, { back: true });
+  },
+  tourAdd: entry => {
+    // Who could be added when this page opened, so nobody jumps out of the list when tapped.
+    const e = eventByID(entry.id), all = entry.golfers ??= store.golfersToAdd(e).map(p => p.id);
+    return titled('Add Players', `<p class="t3">Tap everyone who is playing in ${e.name}.</p>${all.length ? listCard('Golfers', all.map(p => {
+      const isAdded = e.playerIDs.includes(p);
+      return pickRow('togglePlayer', p, isAdded ? 'Added' : handicapNote(p), isAdded);
+    })) : '<h3>Everyone in Sandbagger is already entered.</h3>'}`, { back: true });
+  },
+  tourNew: entry => {
+    const e = eventByID(entry.id);
+    entry.tees ??= 'mens';
+    return titled('Add Someone New', `<h3>Name</h3>${typedField('name', 'Name', 'First and last name', entry.name)}<h3>Which tees do they play?</h3>${choices('tees', entry.tees, [['mens', "Men's"], ['womens', "Women's"]])}
+      ${e.format === 'net' ? `<h3>Handicap</h3>${typedField('handicap', 'Handicap', 'Such as 14.2', entry.handicap, 'inputmode="decimal"')}` : "<p class=\"soft\">No handicap needed. This tournament doesn't use them.</p>"}
+      ${entry.problem ? missingScores(entry.problem) : ''}${button('Add Player', 'addNewPlayer')}`, { back: true });
+  },
+  tourPlayer: entry => {
+    const [eventID, id] = entry.id.split('~'), e = eventByID(eventID), paid = store.paid(e, id), owed = store.owed(e, id);
+    const isEntered = e.playerIDs.includes(id), history = store.paymentsOf(e, id);
+    const facts = isEntered
+      ? [isTeamEvent(e) ? ['Team', teamOf(e, id)?.name ?? 'No team yet'] : ['Handicap strokes', store.handicapStrokes(e, id)], ['Entry fee', `$${e.entryFee}`], ['Paid', `$${paid}`], ['Still owed', `$${owed}`]]
+      : [['Status', 'Not playing'], ['Refund to give', `$${paid}`]];
+    const team = teammatesOwing(e, id), teamTotal = team.reduce((n, p) => n + store.owed(e, p), 0), forTeam = entry.forTeam && team.length > 1;
+    return titled(store.player(id).name, `<p class="t3">${e.name}</p>${saveError()}${listCard('Entry', factRows(facts))}
+      ${owed ? `<div><h2>Record a Payment</h2><p class="soft">Collect the money yourself. Sandbagger keeps the record, and doesn't charge cards.</p></div>
+        ${team.length > 1 ? `<h3>Who is it for?</h3>${choices('payFor', forTeam ? 'team' : 'one', [['one', `${esc(first(id))}, $${owed}`], ['team', `${team.length} teammates, $${teamTotal}`]])}${forTeam ? `<p class="sub">Pays for ${esc(list(team.map(first)))}.</p>` : ''}` : ''}
+        <h3>How did they pay?</h3>${choices('payBy', entry.method, methods.map(m => [m, m[0].toUpperCase() + m.slice(1)]))}
+        ${button(`Record $${forTeam ? teamTotal : owed}`, 'recordPayment', '', { off: !entry.method })}` : ''}
+      ${history.length ? listCard('Payment History', history.map(p => `<div class="list-row"><div><b>${store.paymentTitle(p)}</b><p class="sub soft">${monthDay(new Date(p.date))}, recorded by ${esc(store.player(p.director).name)}</p></div></div>`), 'Nothing here is ever erased.') : ''}
+      ${paid > 0 ? button('Record a Refund', 'takeBack', 'refund', { plain: isEntered }) + button('Payment Was a Mistake', 'takeBack', 'mistake', { plain: true }) : ''}
+      ${isEntered && store.canSetUp(e) ? button('Take Out of Tournament', 'removePlayer', '', { plain: true }) : ''}`, { back: true });
+  },
+  tourPayments: ({ id }) => {
+    const e = eventByID(id), owing = store.stillOwing(e), refunds = store.refundsToGive(e), paid = store.byName(e.playerIDs.filter(p => !store.owed(e, p)));
+    const add = (ids, amount) => ids.reduce((n, p) => n + amount(p), 0), owedBy = p => store.owed(e, p), paidBy = p => store.paid(e, p);
+    const group = (title, note, ids, amount) => (ids.length ? listCard(`${title} (${ids.length})`, ids.map(p =>
+      rowButton('push', `tourPlayer/${id}~${p}`, `<div class="paying">${playerLine(p, isTeamEvent(e) ? teamOf(e, p)?.name ?? 'No team' : handicapNote(p))}<b>$${amount(p)}</b></div>`)), note) : '');
+    return titled('Payments', `<p class="t3">${e.name}</p>${listCard('Entry Fees', factRows([['Collected', `$${store.collected(e).toLocaleString('en-US')}`], ['Still to come', `$${add(owing, owedBy).toLocaleString('en-US')}`], ...(refunds.length ? [['Refunds to give', `$${add(refunds, paidBy)}`]] : [])]), `$${e.entryFee} a player. Sandbagger keeps the record, and doesn't move money.`)}
+      ${group('Still to Pay', 'Tap a player to record a payment.', owing, owedBy)}${group('Refunds to Give', "They paid, and aren't playing anymore.", refunds, paidBy)}${group('Paid', '', paid, paidBy)}`, { back: true });
+  },
+  tourTeams: ({ id }) => {
+    const e = eventByID(id), isOpen = store.canSetUp(e), teamless = store.withoutTeam(e);
+    const line = t => `<b>${esc(t.name)}</b><p class="sub soft">${t.playerIDs.length ? names(t) : 'No players yet'}</p><p class="sub">${t.playerIDs.length} of ${teamSize} players</p>`;
+    return titled('Teams', `<p class="t3">${e.name}</p>${isOpen ? button('New Team', 'push', `tourTeam/${id}~`) : `<p>${setupLocked}</p>`}
+      ${teamless.length ? listCard(`Needs a Team (${teamless.length})`, teamless.map(p => `<div class="list-row">${playerLine(p, handicapNote(p))}</div>`), 'Open a team below to add them, or make a new one.') : ''}
+      ${e.teams.length ? listCard(`Teams (${e.teams.length})`, e.teams.map(t => (isOpen ? rowButton('push', `tourTeam/${id}~${t.id}`, line(t)) : `<div class="list-row"><div>${line(t)}</div></div>`)), isOpen ? 'Tap a team to change its name or players.' : '') : ''}`, { back: true });
+  },
+  tourTeam: entry => {
+    const [eventID, teamID] = entry.id.split('~'), e = eventByID(eventID), team = e.teams.find(t => t.id === teamID);
+    entry.name ??= team?.name ?? '';
+    entry.picked ??= [...team?.playerIDs ?? []];
+    const all = [...team?.playerIDs ?? [], ...store.withoutTeam(e)], isFull = entry.picked.length >= teamSize;
+    return titled(team ? 'Change Team' : 'New Team', `<h3>Team name</h3>${typedField('name', 'Team name', 'Such as The Fairway Four', entry.name)}
+      ${all.length ? listCard(`${entry.picked.length} of ${teamSize} Players`, all.map(p => { const on = entry.picked.includes(p); return pickRow('pickTeammate', p, handicapNote(p), on, isFull && !on); }), isFull ? 'This team is full. Tap a player to take them off.' : "Tap to add or take off. Players on other teams aren't listed.")
+        : '<p>Everyone entered is already on a team. You can save this team and add players later.</p>'}
+      ${entry.problem ? missingScores(entry.problem) : ''}${button('Save Team', 'saveTeam')}${team ? button('Delete Team', 'deleteTeam', '', { plain: true }) : ''}`, { back: true });
+  },
   manage: () => titled('Manage League', `<p class="t3">${league.name}</p>
     ${linkRow('scores', 'Scores This Week', `${store.currentWeek.playerIDs.length - store.owing(store.currentWeek).length} of ${store.currentWeek.playerIDs.length} are in`)}
     ${linkRow('pickScore', 'Correct a Score', 'Fix a score that was already submitted')}
@@ -473,11 +540,43 @@ function startMessage(s, topic) {
 const formats = { net: ['Net score', 'Net score with handicaps'], bestBall: ['Team best ball', 'Fundraiser, team best ball'] };
 const names = team => esc(list(team.playerIDs.map(first)));
 
+// Directing a tournament
+const setupLocked = "Scores are in, so players and teams can't change. You can still record payments.";
+const handicapNote = id => (store.index(id) == null ? 'No handicap' : `${store.index(id).toFixed(1)} handicap`);
+const playerLine = (id, detail) => `<div class="opponent">${avatar(id, 36)}<div><b>${esc(store.player(id).name)}</b><p class="sub soft">${esc(detail)}</p></div></div>`;
+/** Tap to choose, tap again to undo. */
+const pickRow = (action, id, detail, isPicked, off) => `<button class="list-row pick${isPicked ? ' mine' : ''}" ${act(action, id)} aria-pressed="${!!isPicked}"${off ? ' disabled' : ''}>${playerLine(id, detail)}${isPicked ? check(24) : '<i class="empty"></i>'}</button>`;
+/** What is typed is kept on the page that is open, under `key`. */
+const typedField = (key, name, hint, value = '', extra = '') => `<input class="card find" data-field="${key}" aria-label="${name}" placeholder="${hint}" value="${esc(value)}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" ${extra}>`;
+const teammatesOwing = (e, id) => (teamOf(e, id)?.playerIDs ?? []).filter(p => store.owed(e, p) > 0);
+
+/** Leads the director from Home to each tournament they run. */
+function directedTournaments() {
+  const all = store.directedTournaments;
+  return all.length ? listCard('Tournaments You Direct', all.map(e => {
+    const toDo = store.toDo(e);
+    return rowButton('openTournament', e.id, `<b>${e.name}</b><p class="sub soft">${fmt({ weekday: 'short', month: 'short', day: 'numeric' })(e.date)}</p><p class="sub">${toDo.length ? toDo.join('<br>') : 'Nothing left to do'}</p>`);
+  })) : '';
+}
+
+/** What the director runs, and what still needs doing. */
+function manageTournament(e) {
+  const teamless = store.withoutTeam(e).length, owing = store.stillOwing(e).length, refunds = store.refundsToGive(e).length;
+  const toPay = [...(owing ? [`${owing} still to pay`] : []), ...(refunds ? [refunds === 1 ? '1 refund to give' : `${refunds} refunds to give`] : [])].join(', ');
+  const row = (page, title, detail, toDo) => rowButton('push', `${page}/${e.id}`, `<b>${title}</b><p class="sub soft">${detail}</p>${toDo ? missingScores(toDo) : ''}`, false, !!toDo);
+  return `${listCard('Run This Tournament', [
+    row('tourPlayers', 'Players', `${e.playerIDs.length} entered`),
+    ...(isTeamEvent(e) ? [row('tourTeams', 'Teams', e.teams.length === 1 ? '1 team' : `${e.teams.length} teams`, teamless && (teamless === 1 ? '1 player needs a team' : `${teamless} players need a team`))] : []),
+    row('tourPayments', 'Payments', `$${store.collected(e).toLocaleString('en-US')} collected`, toPay),
+  ], store.canSetUp(e) ? '' : setupLocked)}
+  ${listCard('Details', factRows([['Date', fmt({ weekday: 'short', month: 'short', day: 'numeric' })(e.date)], ['Start', clock(e.date)], ['Course', e.course.name], ['Scoring', formats[e.format][0]], ['Entry fee', `$${e.entryFee} a player`], ...(e.cause ? [['Raises money for', e.cause]] : [])]))}`;
+}
+
 /** Where this golfer or their team stands, what to do next, and how the tournament is won. */
 function myTournament(e) {
   const isTeam = isTeamEvent(e), row = isTeam ? store.teamLeaderboard(e).find(r => r.team.playerIDs.includes(store.userID)) : store.leaderboard(e).find(r => r.id === store.userID);
   const place = row && (isTeam ? row : { place: parseInt(row.place.replace('T', ''), 10), title: `${row.place.startsWith('T') ? 'Tied for ' : ''}${ordinal(parseInt(row.place.replace('T', ''), 10))} Place` });
-  const facts = [['Scoring', formats[e.format][0]], ...(isTeam ? [['Handicaps', 'Not used'], ['Raises money for', e.cause]] : [['Your handicap strokes', store.handicapStrokes(e, store.userID)]]), ['Course', e.course.name], ['Holes', e.holeCount]];
+  const facts = [['Scoring', formats[e.format][0]], ...(isTeam ? [['Handicaps', 'Not used'], ['Raises money for', e.cause]] : [['Your handicap strokes', store.handicapStrokes(e, store.userID)]]), ['Your entry fee', `$${e.entryFee}, ${store.owed(e, store.userID) ? 'not paid yet' : 'paid'}`], ['Course', e.course.name], ['Holes', e.holeCount]];
   return `${place ? standingBanner(place, 'Current Standing') : ''}${tournamentCard(e, row)}${listCard('How It Works', factRows(facts), isTeam
     ? "Everyone plays their own ball. On each hole, only your team's lowest score counts. The lowest total wins." : 'Your net score is your strokes minus your handicap strokes. The lowest net score wins.')}`;
 }
@@ -508,7 +607,7 @@ function tournamentLeaders(e) {
   if (!rows.length) return card('<p>No scores have been submitted yet.</p>');
   const waiting = isTeam ? e.teams.filter(t => !rows.some(r => r.team === t)).map(t => t.name) : store.owing(e).map(id => store.player(id).name);
   return `${isTeam
-    ? listCard('Leaderboard', rows.map(r => rowButton('teamRound', `${e.id}/${r.team.id}`, `<div class="ranked"><b>${r.label}</b><div><p class="semi">${r.team.name}</p><p class="sub soft">${names(r.team)}</p></div><b class="t2">${r.total}<span class="hide"> strokes</span></b></div>`, r.team.playerIDs.includes(store.userID))), "Each team's total is on the right, with no handicaps. Lowest wins. Tap a team to see which scores counted.")
+    ? listCard('Leaderboard', rows.map(r => rowButton('teamRound', `${e.id}/${r.team.id}`, `<div class="ranked"><b>${r.label}</b><div><p class="semi">${esc(r.team.name)}</p><p class="sub soft">${names(r.team)}</p></div><b class="t2">${r.total}<span class="hide"> strokes</span></b></div>`, r.team.playerIDs.includes(store.userID))), "Each team's total is on the right, with no handicaps. Lowest wins. Tap a team to see which scores counted.")
     : listCard('Leaderboard', rows.map(r => scoreRow(e, r, `${r.gross} strokes, ${r.handicap} handicap`)), 'Net score is on the right: strokes minus handicap. Lowest wins.')}
     ${waiting.length ? `<p class="sub soft">Still waiting for scores from ${esc(list(waiting))}.</p>` : ''}`;
 }
@@ -516,7 +615,8 @@ function tournamentLeaders(e) {
 function tournamentPlayers(e) {
   if (isTeamEvent(e)) {
     const mine = teamOf(e, store.userID); // first
-    return [mine, ...e.teams.filter(t => t !== mine)].map(t => listCard(t.name, t.playerIDs.map(id => `<div class="list-row"><div class="opponent">${avatar(id, 40)}<b>${esc(store.player(id).name)}</b></div></div>`), t === mine ? 'Your team' : '')).join('');
+    const group = (title, ids, note) => listCard(title, ids.map(id => `<div class="list-row"><div class="opponent">${avatar(id, 40)}<b>${esc(store.player(id).name)}</b></div></div>`), note), teamless = store.withoutTeam(e);
+    return [...(mine ? [mine] : []), ...e.teams.filter(t => t !== mine)].map(t => group(t.name, t.playerIDs, t === mine ? 'Your team' : '')).join('') + (teamless.length ? group('No Team Yet', teamless, '') : '');
   }
   const all = e.playerIDs.map(id => store.player(id)).sort((a, b) => a.name.localeCompare(b.name));
   return listCard(`${all.length} Players`, all.map(p => {
@@ -547,7 +647,7 @@ function roundCard(e, ids) {
 /** How a team's total was made, hole by hole. */
 function teamRound(e, team) {
   const rows = store.teamLeaderboard(e), row = rows.find(r => r.team.id === team.id), cards = team.playerIDs.map(id => store.card(e, id).strokes), best = bestBall(cards);
-  return `<h2>${team.name}</h2>${row ? listCard('Score', factRows([['Place', `${row.label} of ${rows.length}`], ['Team best ball', `${row.total} strokes`], [`Compared to par ${coursePar}`, toPar(row.total, coursePar)]])) : "<p>The team's total counts once every hole is scored and submitted.</p>"}
+  return `<h2>${esc(team.name)}</h2>${row ? listCard('Score', factRows([['Place', `${row.label} of ${rows.length}`], ['Team best ball', `${row.total} strokes`], [`Compared to par ${coursePar}`, toPar(row.total, coursePar)]])) : "<p>The team's total counts once every hole is scored and submitted.</p>"}
     ${roundCard(e, team.playerIDs)}${listCard('Scores That Counted', factRows(team.playerIDs.map((id, i) => { const n = cards[i].filter((x, h) => x != null && x === best[h]).length; return [esc(store.player(id).name), n === 1 ? '1 hole' : `${n} holes`]; })), 'When golfers tie for the lowest score on a hole, it counts for each of them here.')}`;
 }
 
@@ -875,9 +975,9 @@ function drawSearch() {
   const team = p => store.team(p.id)?.name ?? 'Not in a league';
   const all = [...store.players].sort((a, b) => a.name.localeCompare(b.name)), byName = all.filter(p => hasWord(p.name));
   const found = [...byName, ...all.filter(p => !byName.includes(p) && hasWord(team(p)))];
-  const events = store.myTournaments.filter(t => hasWord(`${t.name} ${kindLabel(t)}`));
+  const events = store.shownTournaments.filter(t => hasWord(`${t.name} ${kindLabel(t)}`));
   const row = (mark, title, detail, action, value) => `<button ${act(action, value)}>${mark}<span><b class="t3">${title}</b><span class="soft">${detail}</span></span></button>`;
-  drawer.innerHTML = `<h2 class="headline soft">Suggestions</h2>${events.map(t => row(flagIcon, t.name, isTeamEvent(t) ? 'Fundraiser Tournament' : 'Tournament', 'openTournament', t.id)).join('')}${found.map(p => row(personIcon, p.name, team(p), 'openPlayer', p.id)).join('')}
+  drawer.innerHTML = `<h2 class="headline soft">Suggestions</h2>${events.map(t => row(flagIcon, t.name, isTeamEvent(t) ? 'Fundraiser Tournament' : 'Tournament', 'openTournament', t.id)).join('')}${found.map(p => row(personIcon, esc(p.name), team(p), 'openPlayer', p.id)).join('')}
     ${events.length || found.length ? '' : `<p class="t3" role="status">${store.isNew ? 'Join a league to search for its players.' : `Nothing matches “${esc(search.query.trim())}”.`}</p>`}`;
 }
 
@@ -957,6 +1057,48 @@ const actions = {
       then: () => { store.correctScore(s.event, id, s.hole, to, s.reason); s.hole = s.reason = null; },
     };
   },
+  togglePlayer: id => { const e = eventByID(stack().at(-1).id); if (e.playerIDs.includes(id)) store.removePlayer(e, id); else store.addPlayer(e, id); },
+  tees: tees => { stack().at(-1).tees = tees; },
+  addNewPlayer: () => {
+    const s = stack().at(-1), typed = parseFloat((s.handicap ?? '').replace(',', '.'));
+    s.problem = store.addNewPlayer(eventByID(s.id), { name: s.name ?? '', tees: s.tees, handicap: typed });
+    if (!s.problem) stack().pop();
+  },
+  pickTeammate: id => { const s = stack().at(-1); s.picked = s.picked.includes(id) ? s.picked.filter(p => p !== id) : [...s.picked, id]; },
+  saveTeam: () => {
+    const s = stack().at(-1), [eventID, teamID] = s.id.split('~');
+    s.problem = store.saveTeam(eventByID(eventID), teamID || null, s.name, s.picked);
+    if (!s.problem) stack().pop();
+  },
+  deleteTeam: () => {
+    const [eventID, teamID] = stack().at(-1).id.split('~'), e = eventByID(eventID);
+    state.alert = {
+      title: `Delete ${e.teams.find(t => t.id === teamID).name}?`, text: 'Its players stay in the tournament, without a team.', yes: 'Delete Team', no: 'Cancel', isRisky: true,
+      then: () => { store.deleteTeam(e, teamID); stack().pop(); },
+    };
+  },
+  payFor: who => { stack().at(-1).forTeam = who === 'team'; },
+  payBy: method => { stack().at(-1).method = method; },
+  recordPayment: () => {
+    const s = stack().at(-1), [eventID, id] = s.id.split('~'), e = eventByID(eventID), team = teammatesOwing(e, id);
+    store.recordPayment(e, s.forTeam && team.length > 1 ? team : [id], s.method);
+    s.method = null;
+  },
+  takeBack: kind => {
+    const [eventID, id] = stack().at(-1).id.split('~'), e = eventByID(eventID), paid = store.paid(e, id);
+    state.alert = {
+      ...(kind === 'refund' ? { title: `Record a $${paid} refund?`, text: `Give ${first(id)} the money yourself. Sandbagger only keeps the record.`, yes: 'Record Refund' }
+        : { title: `Take back the $${paid} payment?`, text: `Use this if ${first(id)} never paid. The history will show both entries.`, yes: 'Take It Back' }),
+      no: 'Cancel', then: () => store.takeBack(e, id, kind),
+    };
+  },
+  removePlayer: () => {
+    const [eventID, id] = stack().at(-1).id.split('~'), e = eventByID(eventID), paid = store.paid(e, id);
+    state.alert = {
+      title: `Take ${first(id)} out of ${e.name}?`, text: paid ? `They paid $${paid}, so they'll stay under Payments until you record a refund.` : 'You can add them again later.', yes: 'Take Out', no: 'Cancel', isRisky: true,
+      then: () => { store.removePlayer(e, id); if (!paid) stack().pop(); },
+    };
+  },
   markRead: id => store.markRead(id),
   correctionCard: id => { const c = store.corrections.find(x => x.id === id); openSheet({ name: 'scorecard', session: { event: store.matchOf(c).event, ids: [c.player] } }); },
   finishLater: () => {
@@ -974,10 +1116,10 @@ const actions = {
   },
   week: by => { state.week += Number(by); },
   leagueSection: v => { state.leagueSection = v; }, tourSection: v => { state.tourSection = v; },
-  tour: by => { const all = store.myTournaments; state.tour = all[Math.max(0, all.findIndex(t => t.id === state.tour)) + Number(by)].id; },
+  tour: by => { const all = store.shownTournaments; state.tour = all[Math.max(0, all.findIndex(t => t.id === state.tour)) + Number(by)].id; },
   teamRound: v => { const [id, team] = v.split('/'), event = eventByID(id); openSheet({ name: 'teamRound', event, team: event.teams.find(t => t.id === team) }); },
   tournamentRules: id => openSheet({ name: 'rules', event: eventByID(id), title: 'Tournament Rules' }),
-  contactTournament: id => { const e = eventByID(id); openSheet({ name: 'contact', step: 'write', message: '', filledIn: '', title: 'Contact Director', director: e.director, role: 'tournament director', about: e.name }); },
+  contactTournament: id => { const e = eventByID(id); openSheet({ name: 'contact', step: 'write', message: '', filledIn: '', title: 'Contact Director', director: e.director.name, role: 'tournament director', about: e.name }); },
   request: name => store.toggleRequest(name),
   profiles: () => openSheet({ name: 'profiles' }),
   connect: () => openSheet({ name: 'connect', step: 'code' }),
@@ -1028,7 +1170,7 @@ const actions = {
   },
   search: () => { state.search = { query: '', isTyping: false }; if (!isPhone.matches) requestAnimationFrame(() => $('#search').focus()); },
   closeSearch,
-  openTournament: id => { closeSearch(); state.tab = 'tournaments'; state.tour = id; },
+  openTournament: id => { closeSearch(); state.stacks.tournaments.length = 1; state.tab = 'tournaments'; state.tour = id; },
   openPlayer: id => openSheet({ name: 'player', id }),
 };
 
@@ -1041,6 +1183,7 @@ app.addEventListener('click', event => {
 app.addEventListener('input', ({ target }) => {
   if (target.id === 'search') { Object.assign(state.search, { query: target.value, isTyping: true }); drawSearch(); }
   if (target.id === 'message') { state.sheet.message = target.value; $('[data-a="sendMessage"]').disabled = !target.value.trim(); }
+  if (target.dataset.field) stack().at(-1)[target.dataset.field] = target.value;
   if (target.id === 'code') { state.sheet.code = target.value; $('#code-go').disabled = !target.value.trim(); $('#code-problem').textContent = ''; }
 });
 app.addEventListener('focusin', ({ target }) => { if (target.id === 'search' && state.search) { state.search.isTyping = true; drawSearch(); } });
@@ -1054,6 +1197,7 @@ app.addEventListener('submit', event => {
   if (event.target.id === 'login') submitLogIn();
   if (event.target.matches('.search-field')) $('#search').blur();
 });
+app.addEventListener('keydown', ({ key, target }) => { if (key === 'Enter' && target.dataset.field) target.blur(); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !splash && goBack()) render(); });
 
 // MARK: Splash and log in

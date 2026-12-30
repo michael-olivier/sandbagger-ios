@@ -15,6 +15,9 @@ import Foundation
         "net": events.map { board($0, .net) }, "gross": events.map { board($0, .gross) },
     ]
     out["teams"] = store.teamLeaderboard(SampleData.fundraiser).map { "\($0.placeTitle) \($0.team.name) \($0.total)" }
+    out["desk"] = store.tournaments.map { e in
+        "\(e.id) $\(e.entryFee) \(e.playerIDs.count) $\(store.collected(in: e)) \(store.directs(e)) \(store.canSetUp(e)) \(store.toDo(for: e).joined(separator: ", "))"
+    }
     out["results"] = store.weeks.flatMap { week in week.matchups.map { m in
         store.result(of: m, in: week).map { $0.lines.map { "\($0.homeScore)-\($0.awayScore)" }.joined(separator: " ")
             + " \(Scoring.pointsLabel($0.homePoints))-\(Scoring.pointsLabel($0.awayPoints))" } ?? "waiting"

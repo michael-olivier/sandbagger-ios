@@ -475,6 +475,7 @@ struct LeagueStoreTests {
         #expect(seen(.justJoined).isEmpty)
         #expect(seen(.tournamentOnly) == ["classic"])
         #expect(seen(.looking).isEmpty)
+        #expect(seen(.tournamentDirector).isEmpty) // directs, but doesn't play
     }
 
     @Test func everyProfileStartsWithTheirOwnCardsToEnter() throws {
@@ -487,6 +488,81 @@ struct LeagueStoreTests {
                 #expect(!store.leaderboard(event).contains { $0.playerID == profile.playerID })
             }
         }
+    }
+
+    // MARK: Directing a tournament
+
+    @Test func onlyTheTournamentDirectorChangesIt() throws {
+        let maria = LeagueStore(profile: .tournamentDirector, fileURL: temporaryFile())
+        #expect(DemoLogin.profile(username: "maria", password: "golf") == .tournamentDirector)
+        #expect(maria.directedTournaments.map(\.id) == ["classic", "kids", "shelter"])
+        #expect(!maria.isNew && !maria.isInLeague && maria.upcoming.isEmpty)
+        // Scores are in for today's tournaments, so only the coming one can change.
+        #expect(maria.directedTournaments.map(maria.canSetUp) == [false, false, true])
+        maria.removePlayer("p3", from: SampleData.fundraiser)
+        #expect(maria.tournaments[1].playerIDs.count == 16)
+
+        let michael = LeagueStore(fileURL: temporaryFile()), event = SampleData.comingFundraiser
+        michael.addPlayer("p0", to: event)
+        michael.recordPayment(for: ["p12"], by: .cash, in: event)
+        michael.takeBack(.refund, from: "p3", in: event)
+        #expect(michael.myTournaments.map(\.id) == ["classic", "kids"])
+        #expect(michael.owed(by: "p12", in: event) == 100 && michael.paid(by: "p3", in: event) == 100)
+    }
+
+    @Test func settingUpPlayersAndTeams() throws {
+        let file = temporaryFile(), store = LeagueStore(profile: .tournamentDirector, fileURL: file)
+        var event: Event { store.tournaments[2] }
+        #expect(store.toDo(for: event) == ["2 players need a team", "3 players owe the entry fee"])
+        #expect(store.golfersToAdd(to: event).contains { $0.id == "p0" })
+        store.addPlayer("p0", to: event)
+        store.addPlayer("p0", to: event)
+        #expect(event.playerIDs.count == 10)
+        #expect(store.addNewPlayer(name: " ", tees: .mens, handicap: nil, to: event) != nil)
+        #expect(store.addNewPlayer(name: "anna reyes", tees: .mens, handicap: nil, to: event) != nil)
+        #expect(store.addNewPlayer(name: "Lou Grant", tees: .mens, handicap: nil, to: event) == nil)
+        let lou = try #require(event.playerIDs.last)
+
+        #expect(store.saveTeam(nil, name: "bogey bunch", playerIDs: [], in: event) != nil)
+        #expect(store.saveTeam(nil, name: "New", playerIDs: ["p3"], in: event) != nil) // already on a team
+        #expect(store.saveTeam(nil, name: "New", playerIDs: ["p16"], in: event) != nil) // not entered
+        #expect(store.saveTeam("s1", name: "Bogeys", playerIDs: ["p11", "p12", "p13", "p14", "p15"], in: event) != nil)
+        #expect(store.saveTeam("s1", name: "Bogeys", playerIDs: ["p11", "p12", "p14", "p15"], in: event) == nil)
+        #expect(store.saveTeam(nil, name: "Newcomers", playerIDs: ["p0", lou], in: event) == nil)
+
+        let reopened = LeagueStore(profile: .tournamentDirector, fileURL: file), saved = reopened.tournaments[2]
+        #expect(saved.teams.map(\.name) == ["Rough Riders", "Bogeys", "Newcomers"])
+        #expect(reopened.playersWithoutTeam(in: saved).map(\.id) == ["p13"])
+        #expect(reopened.player(lou).name == "Lou Grant")
+        reopened.deleteTeam("s0", in: saved)
+        #expect(reopened.playersWithoutTeam(in: reopened.tournaments[2]).count == 5)
+        reopened.deleteSavedData()
+        #expect(LeagueStore(profile: .tournamentDirector, fileURL: file).tournaments[2] == SampleData.comingFundraiser)
+    }
+
+    @Test func paymentsStayOnTheRecord() {
+        let file = temporaryFile(), store = LeagueStore(profile: .tournamentDirector, fileURL: file)
+        var event: Event { store.tournaments[2] }
+        #expect(store.collected(in: event) == 600)
+        // One check for two teammates. Kelly has paid already, so she isn't charged twice.
+        store.recordPayment(for: ["p11", "p12", "p13"], by: .check, in: event)
+        #expect(store.collected(in: event) == 800 && store.stillOwing(in: event).map(\.id) == ["p15"])
+        store.takeBack(.mistake, from: "p13", in: event)
+        #expect(store.owed(by: "p13", in: event) == 100)
+        #expect(store.payments(of: "p13", in: event).map(\.title) == ["Paid $100 by check", "Took back $100, recorded by mistake"])
+
+        // Leaving after paying means a refund is due.
+        store.removePlayer("p12", from: event)
+        #expect(store.refundsToGive(in: event).map(\.id) == ["p12"] && store.owed(by: "p12", in: event) == 0)
+        #expect(store.toDo(for: event).contains("1 refund to give"))
+        store.takeBack(.refund, from: "p12", in: event)
+        store.takeBack(.refund, from: "p12", in: event) // nothing left to give back
+        let reopened = LeagueStore(profile: .tournamentDirector, fileURL: file)
+        #expect(reopened.refundsToGive(in: event).isEmpty && reopened.collected(in: event) == 600)
+        #expect(reopened.payments(of: "p12", in: event).count == 2)
+        // Payments stay open after scores are in.
+        reopened.recordPayment(for: ["p20"], by: .cash, in: SampleData.fundraiser)
+        #expect(reopened.stillOwing(in: SampleData.fundraiser).isEmpty)
     }
 
     @Test func connectingToTheLeagueIsRemembered() {

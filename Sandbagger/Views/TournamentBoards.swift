@@ -45,7 +45,9 @@ struct YourTournamentBoard: View {
         let own = event.isTeamTournament
             ? [Fact(name: "Handicaps", value: "Not used")] + (event.cause.map { [Fact(name: "Raises money for", value: $0)] } ?? [])
             : [Fact(name: "Your handicap strokes", value: "\(store.handicapStrokes(of: store.currentUserID, in: event))")]
+        let owed = store.owed(by: store.currentUserID, in: event)
         return [Fact(name: "Scoring", value: event.tournamentFormat.title)] + own
+            + [Fact(name: "Your entry fee", value: "$\(event.entryFee), \(owed > 0 ? "not paid yet" : "paid")")]
             + [Fact(name: "Course", value: event.course.name), Fact(name: "Holes", value: "\(event.holeCount)")]
     }
 }
@@ -203,10 +205,21 @@ struct TournamentPlayers: View {
 
     var body: some View {
         if event.isTeamTournament {
+            let teamless = store.playersWithoutTeam(in: event)
             // This golfer's own team first.
             let mine = event.team(of: store.currentUserID)
             ForEach([mine].compactMap { $0 } + event.teams.filter { $0 != mine }) { team in
                 ListCard(title: team.name, note: team == mine ? "Your team" : nil, items: team.playerIDs.map(store.player)) { player in
+                    HStack(spacing: 12) {
+                        Avatar(player: player)
+                        Text(player.name).font(.body2Bold)
+                    }
+                    .listRow()
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            if !teamless.isEmpty {
+                ListCard(title: "No Team Yet", items: teamless) { player in
                     HStack(spacing: 12) {
                         Avatar(player: player)
                         Text(player.name).font(.body2Bold)

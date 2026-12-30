@@ -29,6 +29,8 @@ final class LeagueStore {
     private(set) var substitutions: [String: [String: String]] = [:]
     /// Scores a director changed after they were submitted.
     private(set) var correctionLog = CorrectionLog()
+    /// Players, teams and payments this tournament director changed.
+    private(set) var desk = TournamentDesk()
     private let fileURL: URL
     private var casualURL: URL { fileURL.deletingLastPathComponent().appending(path: "casual-rounds.json") }
     private var favoritesURL: URL { fileURL.deletingLastPathComponent().appending(path: "favorite-courses.json") }
@@ -37,6 +39,7 @@ final class LeagueStore {
     private var draftsURL: URL { fileURL.deletingLastPathComponent().appending(path: "unsaved-holes.json") }
     private var substitutesURL: URL { fileURL.deletingLastPathComponent().appending(path: "substitutes.json") }
     private var correctionsURL: URL { fileURL.deletingLastPathComponent().appending(path: "score-changes.json") }
+    private var deskURL: URL { fileURL.deletingLastPathComponent().appending(path: "tournament-desk.json") }
     private var answersURL: URL { fileURL.deletingLastPathComponent().appending(path: "join-requests.json") }
 
     init(
@@ -71,6 +74,9 @@ final class LeagueStore {
             if FileManager.default.fileExists(atPath: correctionsURL.path) {
                 correctionLog = try JSONDecoder().decode(CorrectionLog.self, from: Data(contentsOf: correctionsURL))
             }
+            if FileManager.default.fileExists(atPath: deskURL.path) {
+                desk = try JSONDecoder().decode(TournamentDesk.self, from: Data(contentsOf: deskURL))
+            }
             if FileManager.default.fileExists(atPath: answersURL.path) {
                 requestAnswers = try JSONDecoder().decode([String: JoinRequest.Answer].self, from: Data(contentsOf: answersURL))
             }
@@ -80,17 +86,20 @@ final class LeagueStore {
     }
 
     var currentWeek: Event { weeks[weeks.count - 1] }
-    var indexes: [String: Double] { handicaps.mapValues(\.index).merging(SampleData.substituteIndexes) { own, _ in own } }
+    var indexes: [String: Double] { handicaps.mapValues(\.index).merging(SampleData.substituteIndexes) { own, _ in own }
+        .merging(desk.newGolfers.compactMap { new in new.handicap.map { (new.player.id, $0) } }) { own, _ in own } }
 
     func player(_ id: String) -> Player {
         if let newGolfer, newGolfer.id == id { return newGolfer }
-        return (SampleData.everyone + [SampleData.director] + SampleData.possibleSubstitutes + casualRounds.flatMap(\.players)).first { $0.id == id }!
+        return (SampleData.everyone + [SampleData.director, SampleData.tournamentDirector] + SampleData.possibleSubstitutes
+            + desk.newGolfers.map(\.player) + casualRounds.flatMap(\.players)).first { $0.id == id }!
     }
     func team(for playerID: String) -> Team? { teams.first { $0.playerIDs.contains(playerID) } }
 
     /// Their team, or their role when they don't play.
     func place(of playerID: String) -> String {
         if substitutes.contains(where: { $0.id == playerID }) { return "Substitute" }
+        if playerID == SampleData.tournamentDirector.id { return "Tournament director" }
         return team(for: playerID)?.name ?? (SampleData.directorsOf[league.id]?.contains(playerID) == true ? "League director" : "Not in a league")
     }
 
@@ -112,12 +121,13 @@ final class LeagueStore {
     /// This week's league match, only for golfers who play in the league.
     var myWeek: Event? { playsInLeague ? currentWeek : nil }
     /// Nothing to play yet: brand new, or still looking for a league.
-    var isNew: Bool { !isInLeague && myTournaments.isEmpty }
+    var isNew: Bool { !isInLeague && shownTournaments.isEmpty }
     var requestedLeagues: [League] { SampleData.localLeagues.filter { membership.requestedLeagueIDs.contains($0.id) } }
 
-    /// Everyone this golfer plays with, in the league or a tournament.
+    /// Everyone this golfer plays with, in the league or a tournament. A tournament director sees everyone entered.
     var players: [Player] {
-        let entrants = myTournaments.flatMap(\.playerIDs)
+        let entrants = myTournaments.flatMap(\.playerIDs), directed = directedTournaments.flatMap(\.playerIDs)
+        if !directed.isEmpty { return Set(entrants + directed).sorted().map(player) }
         return SampleData.everyone.filter {
             entrants.contains($0.id) || isInLeague && SampleData.players.contains($0)
         }
@@ -138,11 +148,11 @@ final class LeagueStore {
     }
 
     func deleteSavedData() {
-        for url in [fileURL, casualURL, favoritesURL, membershipURL, draftsURL, answersURL, substitutesURL, correctionsURL] { try? FileManager.default.removeItem(at: url) }
+        for url in [fileURL, casualURL, favoritesURL, membershipURL, draftsURL, answersURL, substitutesURL, correctionsURL, deskURL] { try? FileManager.default.removeItem(at: url) }
     }
 
     /// The tournaments this golfer is entered in, nearest first.
-    var myTournaments: [Event] { SampleData.tournaments.filter { $0.playerIDs.contains(currentUserID) } }
+    var myTournaments: [Event] { tournaments.filter { $0.playerIDs.contains(currentUserID) } }
 
     // MARK: Home
 
@@ -350,6 +360,11 @@ final class LeagueStore {
         return true
     }
 
+    func updateDesk(_ change: (inout TournamentDesk) -> Void) {
+        change(&desk)
+        save()
+    }
+
     // MARK: Results
 
     func leaderboard(_ event: Event, by ranking: Scoring.Ranking = .net) -> [Scoring.LeaderboardRow] {
@@ -446,6 +461,7 @@ final class LeagueStore {
             try JSONEncoder().encode(drafts).write(to: draftsURL, options: .atomic)
             try JSONEncoder().encode(substitutions).write(to: substitutesURL, options: .atomic)
             try JSONEncoder().encode(correctionLog).write(to: correctionsURL, options: .atomic)
+            try JSONEncoder().encode(desk).write(to: deskURL, options: .atomic)
             try JSONEncoder().encode(requestAnswers).write(to: answersURL, options: .atomic)
             try JSONEncoder().encode(casualRounds).write(to: casualURL, options: .atomic)
             try JSONEncoder().encode(myCards).write(to: fileURL, options: .atomic)

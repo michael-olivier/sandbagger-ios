@@ -182,7 +182,7 @@ struct StandingsBoard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.team.name).font(.body2Bold)
                         Text(row.record).font(.caption).foregroundStyle(.softText)
-                        if owesScores, row.team.id == store.myTeam?.id { MissingScoresLabel(text: "\(store.currentWeek.name) scores missing") }
+                        if owesScores, row.team.id == store.myTeam?.id { WarningLabel(text: "\(store.currentWeek.name) scores missing") }
                         ForEach(store.adjustments(for: row.team), id: \.self) { Text($0).font(.captionMedium) }
                     }
                     Spacer(minLength: 0)
@@ -217,7 +217,7 @@ struct MatchRow: View {
                 if let caption { Text(caption).font(.caption).foregroundStyle(.softText) }
                 MatchPoints(event: event, matchup: matchup)
                 if needsScores {
-                    MissingScoresLabel(text: store.missing(from: matchup, in: event))
+                    WarningLabel(text: store.missing(from: matchup, in: event))
                 } else if result == nil {
                     Text(store.missing(from: matchup, in: event)).font(.caption).foregroundStyle(.softText)
                 }
@@ -231,8 +231,8 @@ struct MatchRow: View {
     }
 }
 
-/// Says why a row has the warning color.
-private struct MissingScoresLabel: View {
+/// Says what is still needed, in the warning color.
+struct WarningLabel: View {
     let text: String
 
     var body: some View {

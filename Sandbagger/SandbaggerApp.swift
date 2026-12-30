@@ -50,6 +50,7 @@ struct RootView: View {
     @State private var leaguePages: [LeaguePage] = []
     /// The tournament on screen. `nil` means the nearest one.
     @State private var tournamentID: String?
+    @State private var tournamentPages = NavigationPath()
     /// Where to go back to when scoring stops.
     @State private var scoredFrom = Section.home
 
@@ -75,6 +76,8 @@ struct RootView: View {
                 } onManage: {
                     leaguePages = [.manage]
                     section = .league
+                } onManageTournament: { event in
+                    open(event)
                 }
             }
             if Features.casualPlay {
@@ -88,18 +91,24 @@ struct RootView: View {
                     leaguePages = []
                 }
             }
-            Tab("Tournaments", image: "TabIcons/tournaments", value: .tournaments) { TournamentsView(eventID: $tournamentID) }
+            Tab("Tournaments", image: "TabIcons/tournaments", value: .tournaments) { TournamentsView(eventID: $tournamentID, pages: $tournamentPages) }
             Tab("Settings", image: "TabIcons/settings", value: .settings) { SettingsView() }
             // The search role gives it its own round button. Tapping it slides the tabs left to make room for the field.
             Tab("Search", image: "TabIcons/search", value: .search, role: .search) {
                 SearchView(pagePicture: pagePicture, isOpen: section == .search) { event in
-                    tournamentID = event.id
-                    section = .tournaments
+                    open(event)
                 } onClose: {
                     section = previous
                 }
             }
         }
+    }
+
+    /// Always the tournament itself, not a page left open on another one.
+    private func open(_ tournament: Event) {
+        tournamentPages = NavigationPath()
+        tournamentID = tournament.id
+        section = .tournaments
     }
 
     private func score(_ event: Event, from origin: Section) {

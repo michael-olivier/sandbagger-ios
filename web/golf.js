@@ -17,6 +17,8 @@ const leaguePlayers = ROSTER.flatMap(([, a, b], i) => [person(`p${i * 2}`, a), p
 const everyone = [...leaguePlayers, person('p16', 'Walt Hayes'), person('p17', 'Jordan Ellis')];
 /** Runs the league but doesn't play, so there is no team, handicap or scorecard. */
 const director = person('p18', 'Pat Morgan');
+/** Runs tournaments, and isn't in the league or playing. */
+const tournamentDirector = person('p21', 'Maria Santos');
 /** Who runs which league. Playing in a league comes from its golfer list. */
 const directorsOf = { 'Sandbagger League': ['p0', 'p18'] };
 /** On the golfer list, but hasn't connected in the app yet. */
@@ -88,12 +90,12 @@ export const contactTopics = {
 const classic = {
   id: 'classic', name: 'Sandbagger Classic', kind: 'tournament', date: day(0, 17, 30), course, holeCount: 18, matchups: [],
   playerIDs: [...leaguePlayers.map(p => p.id).filter(id => id !== 'p2' && id !== 'p7'), 'p16'],
-  format: 'net', teams: [], director: 'Pat Morgan',
+  format: 'net', teams: [], director: tournamentDirector, entryFee: 40,
 };
 /** A fundraiser: teams of four, and no handicaps. Only the team's lowest score on each hole counts. */
 const fundraiser = {
   id: 'kids', name: 'Fore the Kids', kind: 'tournament', date: day(0, 18, 0), course, holeCount: 18, matchups: [],
-  format: 'bestBall', director: 'Maria Santos', cause: 'Junior golf lessons',
+  format: 'bestBall', director: tournamentDirector, entryFee: 100, cause: 'Junior golf lessons',
   teams: [
     ['The Fairway Four', 'p0', 'p1', 'p4', 'p5'], ['Main Street Hardware', 'p3', 'p6', 'p8', 'p19'],
     ['Sand Trap Cafe', 'p9', 'p10', 'p11', 'p12'], ['Par-Tee People', 'p13', 'p14', 'p15', 'p20'],
@@ -101,6 +103,20 @@ const fundraiser = {
 };
 fundraiser.playerIDs = fundraiser.teams.flatMap(t => t.playerIDs);
 export const tournaments = [classic, fundraiser];
+/** Still being set up: two players have no team, and three haven't paid. No scores yet. */
+export const comingFundraiser = {
+  id: 'shelter', name: 'Swing for Shelter', kind: 'tournament', date: day(21, 9, 0), course, holeCount: 18, matchups: [],
+  format: 'bestBall', director: tournamentDirector, entryFee: 100, cause: 'The animal shelter',
+  playerIDs: ['p3', 'p6', 'p9', 'p10', 'p11', 'p12', 'p13', 'p14', 'p15'],
+  teams: [{ id: 's0', name: 'Rough Riders', playerIDs: ['p3', 'p6', 'p9', 'p10'] }, { id: 's1', name: 'Bogey Bunch', playerIDs: ['p11', 'p12', 'p13'] }],
+};
+export const teamSize = 4;
+export const methods = ['cash', 'check', 'card'];
+/** Made-up entry fees. Everyone has paid except these golfers. */
+const samplePayments = [[classic, ['p16']], [fundraiser, ['p20']], [comingFundraiser, ['p12', 'p13', 'p15']]].flatMap(([event, owing]) =>
+  event.playerIDs.filter(id => !owing.includes(id)).map((id, i) => ({
+    event: event.id, player: id, kind: 'payment', amount: event.entryFee, method: methods[i % 3], director: tournamentDirector.id, date: day(-3 - (i % 4)).toISOString(),
+  })));
 const events = [...regularWeeks, ...tournaments];
 
 export const profiles = [
@@ -110,10 +126,12 @@ export const profiles = [
   ['tournamentOnly', 'p16', 'Plays one tournament a year'],
   ['looking', 'p17', 'Looking for a league to join'],
   ['director', 'p18', "Directs a league, but doesn't play in it"],
-].map(([id, playerID, summary]) => ({ id, playerID, summary, name: [...everyone, director].find(p => p.id === playerID).name }));
+  ['tournamentDirector', 'p21', 'Directs tournaments: players, teams and payments'],
+].map(([id, playerID, summary]) => ({ id, playerID, summary, name: [...everyone, director, tournamentDirector].find(p => p.id === playerID).name }));
 
 // MARK: Scoring
 
+const total = payments => payments.reduce((n, p) => n + (p.kind === 'payment' ? p.amount : -p.amount), 0);
 const sum = list => list.reduce((a, b) => a + b, 0);
 /** Swift rounds halves away from zero. `Math.round` rounds them up. */
 const round = x => Math.sign(x) * Math.round(Math.abs(x));
@@ -232,10 +250,14 @@ export class Store {
     /** Scores this director changed after they were submitted, oldest first, and the changes this golfer has read about. */
     this.changes = [];
     this.read = [];
+    /** What a tournament director changed: who is in and on which team, golfers they typed in, and payments, oldest first. */
+    this.setups = {};
+    this.newGolfers = [];
+    this.payments = [];
     this.useSubstitutes();
     try {
       const saved = JSON.parse(storage?.getItem(this.key) ?? 'null');
-      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [], drafts: this.drafts = {}, answers: this.answers = {}, substitutions: this.substitutions = {}, changes: this.changes = [], read: this.read = [] } = saved);
+      if (saved) ({ cards: this.cards = {}, isConnected: this.isConnected = false, requested: this.requested = [], drafts: this.drafts = {}, answers: this.answers = {}, substitutions: this.substitutions = {}, changes: this.changes = [], read: this.read = [], setups: this.setups = {}, newGolfers: this.newGolfers = [], payments: this.payments = [] } = saved);
       this.useSubstitutes();
     } catch {
       this.saveError = 'Your saved scores could not be opened.';
@@ -244,7 +266,7 @@ export class Store {
 
   save() {
     try {
-      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested, drafts: this.drafts, answers: this.answers, substitutions: this.substitutions, changes: this.changes, read: this.read }));
+      this.storage?.setItem(this.key, JSON.stringify({ cards: this.cards, isConnected: this.isConnected, requested: this.requested, drafts: this.drafts, answers: this.answers, substitutions: this.substitutions, changes: this.changes, read: this.read, setups: this.setups, newGolfers: this.newGolfers, payments: this.payments }));
       this.saveError = null;
     } catch {
       this.saveError = 'Your scores could not be saved in this browser.';
@@ -254,13 +276,13 @@ export class Store {
   useSubstitutes() { this.weeks = regularWeeks.map(w => substituting(w, this.substitutions[w.id])); }
   erase() { try { this.storage?.removeItem(this.key); } catch { /* nothing was saved */ } }
 
-  player(id) { return id === 'me' && this.newGolfer ? this.newGolfer : [...everyone, director, ...possibleSubstitutes].find(p => p.id === id); }
+  player(id) { return id === 'me' && this.newGolfer ? this.newGolfer : [...everyone, director, tournamentDirector, ...possibleSubstitutes, ...this.newGolfers].find(p => p.id === id); }
   team(id) { return teams.find(t => t.playerIDs.includes(id)); }
   /** Their team, or their role when they don't play. */
-  place(id) { return this.substitutes.some(p => p.id === id) ? 'Substitute' : this.team(id)?.name ?? (directorsOf[league.name].includes(id) ? 'League director' : 'Not in a league'); }
+  place(id) { return id === tournamentDirector.id ? 'Tournament director' : this.substitutes.some(p => p.id === id) ? 'Substitute' : this.team(id)?.name ?? (directorsOf[league.name].includes(id) ? 'League director' : 'Not in a league'); }
   index(id) {
     const seat = everyone.findIndex(p => p.id === id);
-    return seat < 0 ? substituteIndexes[id] : INDEXES[seat];
+    return seat < 0 ? substituteIndexes[id] ?? this.newGolfers.find(p => p.id === id)?.handicap ?? undefined : INDEXES[seat];
   }
   handicap(id) {
     const seat = everyone.findIndex(p => p.id === id);
@@ -278,11 +300,13 @@ export class Store {
   get playsInLeague() { return this.roles().includes('player'); }
   get isDirector() { return this.roles().includes('director'); }
   get isOnRoster() { return leaguePlayers.includes(this.me); }
-  get isNew() { return !this.isInLeague && !this.myTournaments.length; }
+  get isNew() { return !this.isInLeague && !this.shownTournaments.length; }
   /** The tournaments this golfer is entered in, nearest first. */
-  get myTournaments() { return tournaments.filter(t => t.playerIDs.includes(this.userID)); }
+  get myTournaments() { return this.tournaments.filter(t => t.playerIDs.includes(this.userID)); }
   get currentWeek() { return this.weeks[this.weeks.length - 1]; }
   get players() {
+    const directed = this.directedTournaments.flatMap(t => t.playerIDs);
+    if (directed.length) return [...new Set(directed)].sort().map(id => this.player(id));
     const entrants = this.myTournaments.flatMap(t => t.playerIDs);
     return everyone.filter(p => entrants.includes(p.id) || (this.isInLeague && leaguePlayers.includes(p)));
   }
@@ -330,6 +354,107 @@ export class Store {
     this.save();
   }
   markRead(id) { this.read.push(id); this.save(); }
+
+  // Directing a tournament
+  /** Every tournament, with the director's changes in place. */
+  get tournaments() { return [...tournaments, comingFundraiser].map(t => (this.setups[t.id] ? { ...t, ...this.setups[t.id] } : t)); }
+  directs(event) { return event.director?.id === this.userID; }
+  get directedTournaments() { return this.tournaments.filter(t => this.directs(t)); }
+  /** The ones on the Tournaments page: playing in them or directing them. */
+  get shownTournaments() { return this.tournaments.filter(t => t.playerIDs.includes(this.userID) || this.directs(t)); }
+  /** Players and teams lock once the first score is in, so results can't shift under anyone. */
+  canSetUp(event) { return this.directs(event) && event.playerIDs.every(id => this.card(event, id).strokes.every(s => s == null)); }
+  /** Golfers already in Sandbagger who aren't entered, by name. */
+  golfersToAdd(event) {
+    return [...everyone, ...regularSubstitutes, ...this.newGolfers].filter(p => !event.playerIDs.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  /** Always starts from the tournament as it is now. */
+  changeSetup(event, change) {
+    const now = this.tournaments.find(t => t.id === event.id);
+    if (!now || !this.canSetUp(now)) return;
+    const setup = structuredClone({ playerIDs: now.playerIDs, teams: now.teams });
+    change(setup);
+    this.setups[event.id] = setup;
+    this.save();
+  }
+  addPlayer(event, id) { this.changeSetup(event, s => { if (!s.playerIDs.includes(id)) s.playerIDs.push(id); }); }
+  /** Returns what is wrong, or null once they are entered. */
+  addNewPlayer(event, { name, tees, handicap }) {
+    name = name.trim();
+    if (!name) return "Type the player's name.";
+    const known = [...event.playerIDs.map(id => this.player(id)), ...this.golfersToAdd(event)];
+    if (known.some(p => p.name.toLowerCase() === name.toLowerCase())) return `${name} is already in Sandbagger. Look under Add From Sandbagger.`;
+    if (event.format === 'net' && !(handicap >= -10 && handicap <= 54)) return 'Type a handicap from 0 to 54.';
+    if (!this.canSetUp(event)) return "Scores are in, so players can't change.";
+    const golfer = { ...person(`new-${Date.now()}-${this.newGolfers.length}`, name, tees), ...(event.format === 'net' ? { handicap } : {}) };
+    this.newGolfers.push(golfer);
+    this.addPlayer(event, golfer.id);
+    return null;
+  }
+  /** Anything they paid stays on the record as a refund to give. */
+  removePlayer(event, id) {
+    this.changeSetup(event, s => {
+      s.playerIDs = s.playerIDs.filter(x => x !== id);
+      for (const t of s.teams) t.playerIDs = t.playerIDs.filter(x => x !== id);
+    });
+  }
+  withoutTeam(event) { return isTeamEvent(event) ? event.playerIDs.filter(id => !teamOf(event, id)) : []; }
+  /** `id` is null for a new team. Returns what is wrong, or null once it is saved. */
+  saveTeam(event, id, name, playerIDs) {
+    name = name.trim();
+    if (!name) return 'Type a name for the team.';
+    if (event.teams.some(t => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) return `Another team is already called ${name}.`;
+    const isFree = playerIDs.every(p => event.playerIDs.includes(p) && (!teamOf(event, p) || teamOf(event, p).id === id));
+    if (!this.canSetUp(event) || !isTeamEvent(event) || !isFree || playerIDs.length > teamSize) return "This team can't be saved.";
+    this.changeSetup(event, s => {
+      const team = s.teams.find(t => t.id === id);
+      if (team) Object.assign(team, { name, playerIDs }); else s.teams.push({ id: id ?? `team-${Date.now()}-${s.teams.length}`, name, playerIDs });
+    });
+    return null;
+  }
+  /** Its players stay in the tournament, without a team. */
+  deleteTeam(event, id) { this.changeSetup(event, s => { s.teams = s.teams.filter(t => t.id !== id); }); }
+  /** Every payment in a tournament, oldest first. Never changed or erased: a refund or a mistake adds another one. */
+  paymentsIn(event) { return [...samplePayments, ...this.payments].filter(p => p.event === event.id); }
+  paymentsOf(event, id) { return this.paymentsIn(event).filter(p => p.player === id); }
+  paid(event, id) { return total(this.paymentsOf(event, id)); }
+  owed(event, id) { return event.playerIDs.includes(id) ? Math.max(0, event.entryFee - this.paid(event, id)) : 0; }
+  byName(ids) { return [...ids].sort((a, b) => this.player(a).name.localeCompare(this.player(b).name)); }
+  /** Paid, but no longer playing. */
+  refundsToGive(event) {
+    return this.byName([...new Set(this.paymentsIn(event).map(p => p.player))].filter(id => !event.playerIDs.includes(id) && this.paid(event, id) > 0));
+  }
+  stillOwing(event) { return this.byName(event.playerIDs.filter(id => this.owed(event, id) > 0)); }
+  /** Money in hand, including any refunds still to give. */
+  collected(event) { return total(this.paymentsIn(event)); }
+  /** Records what each of these golfers still owes. One person can pay for a whole team. */
+  recordPayment(event, ids, method) {
+    if (!this.directs(event) || !methods.includes(method)) return;
+    for (const id of ids) {
+      const amount = this.owed(event, id);
+      if (amount) this.payments.push({ event: event.id, player: id, kind: 'payment', amount, method, director: this.userID, date: new Date().toISOString() });
+    }
+    this.save();
+  }
+  /** Takes back everything this golfer has paid: a `refund`, or a `mistake` that never happened. */
+  takeBack(event, id, kind) {
+    const amount = this.paid(event, id);
+    if (!this.directs(event) || !['refund', 'mistake'].includes(kind) || amount <= 0) return;
+    this.payments.push({ event: event.id, player: id, kind, amount, director: this.userID, date: new Date().toISOString() });
+    this.save();
+  }
+  paymentTitle({ kind, amount, method }) {
+    return kind === 'payment' ? `Paid $${amount} by ${method}` : kind === 'refund' ? `Refunded $${amount}` : `Took back $${amount}, recorded by mistake`;
+  }
+  /** What the director still has to sort out. */
+  toDo(event) {
+    const say = (n, one, many) => (n === 0 ? [] : [n === 1 ? one : `${n} ${many}`]);
+    return [
+      ...say(this.withoutTeam(event).length, '1 player needs a team', 'players need a team'),
+      ...say(this.stillOwing(event).length, '1 player owes the entry fee', 'players owe the entry fee'),
+      ...say(this.refundsToGive(event).length, '1 refund to give', 'refunds to give'),
+    ];
+  }
 
   // Corrections
   get corrections() { return [...sampleCorrections, ...this.changes]; }

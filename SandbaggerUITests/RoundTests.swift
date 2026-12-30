@@ -338,7 +338,7 @@ final class RoundTests: XCTestCase {
         capture(app, "net-players")
         for _ in 0..<6 where !app.buttons["Contact Director"].isHittable { app.swipeUp() }
         app.buttons["Contact Director"].tap()
-        XCTAssertTrue(app.staticTexts["Your message goes to Pat Morgan, the tournament director, by text message."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Your message goes to Maria Santos, the tournament director, by text message."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Schedule a makeup"].exists)
     }
 
@@ -494,6 +494,149 @@ final class RoundTests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(app.buttons["Pat Morgan, League director"].waitForExistence(timeout: 5))
         capture(app, "settings-director")
+    }
+
+    @MainActor func testDirectingATournament() {
+        let app = launch("-skipSplash", "-demoProfile", "tournamentDirector")
+        let shelter = row(app, "Swing for Shelter")
+        XCTAssertTrue(shelter.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["See Local Leagues"].exists || app.buttons["Manage League"].exists)
+        capture(app, "td-home")
+        shelter.tap()
+        XCTAssertTrue(app.buttons["Manage"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Your Team"].exists || app.buttons["Contact Director"].exists)
+        Thread.sleep(forTimeInterval: 0.7)
+        capture(app, "td-manage")
+
+        // Players: one from the app, and one typed in.
+        row(app, "Players").tap()
+        app.buttons["Add From Sandbagger"].tap()
+        let dana = row(app, "Dana Cole")
+        XCTAssertTrue(dana.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
+        dana.tap()
+        XCTAssertTrue(app.buttons["Dana Cole, Added"].waitForExistence(timeout: 5))
+        capture(app, "td-add")
+        goBack(app)
+        app.buttons["Add Someone New"].tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Lou Grant\n")
+        capture(app, "td-new")
+        app.buttons["Add Player"].tap()
+        XCTAssertTrue(app.buttons["Lou Grant, No team yet, owes $100"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
+        capture(app, "td-players")
+        goBack(app)
+
+        // Teams: everyone without one goes on a new team.
+        XCTAssertTrue(row(app, "Teams").waitForExistence(timeout: 5))
+        row(app, "Teams").tap()
+        XCTAssertTrue(app.buttons["New Team"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
+        capture(app, "td-teams")
+        app.buttons["New Team"].tap()
+        let teamName = app.textFields["Team name"]
+        XCTAssertTrue(teamName.waitForExistence(timeout: 5))
+        teamName.tap()
+        teamName.typeText("Newcomers\n")
+        for golfer in ["Cole Bennett", "Sienna Flores", "Dana Cole", "Lou Grant"] {
+            if row(app, golfer).frame.midY > app.tabBars.firstMatch.frame.minY - 20 { app.swipeUp(velocity: .slow) }
+            row(app, golfer).tap()
+        }
+        capture(app, "td-team")
+        if !app.buttons["Save Team"].isHittable { app.swipeUp() }
+        app.buttons["Save Team"].tap()
+        XCTAssertTrue(app.buttons["Newcomers, Cole, Sienna, Dana, and Lou, 4 of 4 players"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Needs a Team (1)"].exists)
+        goBack(app)
+
+        // Payments: one check for three teammates, then a refund for someone who leaves.
+        XCTAssertTrue(row(app, "Payments").waitForExistence(timeout: 5))
+        row(app, "Payments").tap()
+        XCTAssertTrue(app.buttons["Lou Grant, Newcomers, $100"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
+        capture(app, "td-payments")
+        app.buttons["Lou Grant, Newcomers, $100"].tap()
+        XCTAssertTrue(app.buttons["3 teammates, $300"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Record $100"].isEnabled)
+        app.buttons["3 teammates, $300"].tap()
+        app.buttons["Check"].tap()
+        Thread.sleep(forTimeInterval: 0.7)
+        capture(app, "td-record")
+        app.buttons["Record $300"].tap()
+        XCTAssertTrue(app.staticTexts["Payment History"].waitForExistence(timeout: 5))
+        for _ in 0..<3 where !app.buttons["Take Out of Tournament"].isHittable { app.swipeUp() }
+        capture(app, "td-paid")
+        app.buttons["Take Out of Tournament"].tap()
+        app.alerts.buttons["Take Out"].tap()
+        XCTAssertTrue(app.buttons["Record a Refund"].waitForExistence(timeout: 5))
+        goBack(app)
+        XCTAssertTrue(app.staticTexts["Refunds to Give (1)"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
+        capture(app, "td-refunds")
+        row(app, "Lou Grant").tap()
+        app.buttons["Record a Refund"].tap()
+        app.alerts.buttons["Record Refund"].tap()
+        XCTAssertTrue(app.buttons["Record a Refund"].waitForNonExistence(timeout: 5))
+        capture(app, "td-refunded")
+        goBack(app)
+        XCTAssertTrue(app.staticTexts["Still to Pay (2)"].waitForExistence(timeout: 5))
+        goBack(app)
+
+        // Today's tournament has its scores in, so only payments are open.
+        app.buttons["Previous tournament"].tap()
+        XCTAssertTrue(app.staticTexts["Fore the Kids"].waitForExistence(timeout: 5))
+        capture(app, "td-locked")
+        row(app, "Teams").tap()
+        XCTAssertTrue(app.staticTexts["The Fairway Four, Michael, Sarah, James, and Lisa, 4 of 4 players"].waitForExistence(timeout: 5)
+            || app.otherElements["The Fairway Four, Michael, Sarah, James, and Lisa, 4 of 4 players"].exists)
+        XCTAssertFalse(app.buttons["New Team"].exists)
+    }
+
+    @MainActor func testLargeTextKeepsDirectingATournamentUsable() {
+        let app = launch("-skipSplash", "-demoProfile", "tournamentDirector", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        func reach(_ element: XCUIElement) {
+            _ = element.waitForExistence(timeout: 3) // some rows exist only once scrolled to
+            // Rows can be hidden behind the tab bar and still count as hittable.
+            func isClear() -> Bool { element.exists && element.isHittable && element.frame.midY < app.tabBars.firstMatch.frame.minY - 20 }
+            for _ in 0..<8 where !isClear() { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(isClear())
+        }
+        reach(row(app, "Swing for Shelter"))
+        capture(app, "large-td-home")
+        row(app, "Swing for Shelter").tap()
+        reach(row(app, "Payments"))
+        capture(app, "large-td-manage")
+        row(app, "Payments").tap()
+        let sean = row(app, "Sean Walsh")
+        reach(sean)
+        capture(app, "large-td-payments")
+        sean.tap()
+        reach(app.buttons["Check"])
+        app.buttons["Check"].tap()
+        reach(app.buttons["Record $100"])
+        capture(app, "large-td-record")
+        app.buttons["Record $100"].tap()
+        XCTAssertTrue(app.staticTexts["Payment History"].waitForExistence(timeout: 5))
+        goBack(app)
+        goBack(app)
+        XCTAssertTrue(row(app, "Teams").waitForExistence(timeout: 5))
+        for _ in 0..<4 where !row(app, "Teams").isHittable { app.swipeDown() }
+        row(app, "Teams").tap()
+        reach(row(app, "Bogey Bunch"))
+        row(app, "Bogey Bunch").tap()
+        reach(row(app, "Cole Bennett"))
+        row(app, "Cole Bennett").tap()
+        capture(app, "large-td-team")
+        reach(app.buttons["Save Team"])
+    }
+
+    /// Waits for the page to finish sliding, or the next tap is lost.
+    @MainActor private func goBack(_ app: XCUIApplication) {
+        app.navigationBars.buttons.firstMatch.tap()
+        Thread.sleep(forTimeInterval: 0.8)
     }
 
     @MainActor func testNamingASubstitute() {

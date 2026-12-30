@@ -38,9 +38,9 @@ struct Course: Hashable, Sendable {
     var par: Int { holes.reduce(0) { $0 + $1.par } }
 }
 
-struct Team: Identifiable, Hashable, Sendable {
+struct Team: Identifiable, Hashable, Codable, Sendable {
     let id: String
-    let name: String
+    var name: String
     /// The A player first, then the B player.
     var playerIDs: [String]
 }
@@ -148,7 +148,9 @@ struct Event: Identifiable, Hashable, Sendable {
     /// Only in team tournaments.
     var teams: [Team] = []
     /// Who runs the tournament.
-    var director: String?
+    var director: Player?
+    /// Whole dollars for each golfer.
+    var entryFee = 0
     /// What a fundraiser raises money for.
     var cause: String?
     /// Set only for casual rounds with friends.

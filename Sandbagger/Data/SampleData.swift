@@ -66,6 +66,9 @@ enum SampleData {
     /// Runs the league but doesn't play, so there is no team, handicap or scorecard. Not part of `everyone`.
     static let director = Player(id: "p18", name: "Pat Morgan", ghinNumber: "")
 
+    /// Runs tournaments, and isn't in the league or playing.
+    static let tournamentDirector = Player(id: "p21", name: "Maria Santos", ghinNumber: "")
+
     /// Who runs which league, by player ID and then league ID. Playing in a league comes from its golfer list.
     static let directorsOf: [String: Set<String>] = [league.id: ["p0", "p18"]]
 
@@ -157,7 +160,7 @@ enum SampleData {
         date: day(0, hour: 17, minute: 30), course: course, holeCount: 18,
         // Tom and Kate play only in the league. Walt plays only in this.
         playerIDs: players.map(\.id).filter { !["p2", "p7"].contains($0) } + ["p16"],
-        tournamentFormat: .net, director: "Pat Morgan")
+        tournamentFormat: .net, director: tournamentDirector, entryFee: 40)
 
     /// A fundraiser: teams of four, and no handicaps.
     static let fundraiser: Event = {
@@ -170,10 +173,28 @@ enum SampleData {
         return Event(
             id: "kids", name: "Fore the Kids", kind: .tournament,
             date: day(0, hour: 18, minute: 0), course: course, holeCount: 18, playerIDs: teams.flatMap(\.playerIDs),
-            tournamentFormat: .bestBall, teams: teams, director: "Maria Santos", cause: "Junior golf lessons")
+            tournamentFormat: .bestBall, teams: teams, director: tournamentDirector, entryFee: 100, cause: "Junior golf lessons")
     }()
 
+    /// Still being set up: two players have no team, and three haven't paid. None of the demo golfers play in it.
+    static let comingFundraiser = Event(
+        id: "shelter", name: "Swing for Shelter", kind: .tournament,
+        date: day(21, hour: 9, minute: 0), course: course, holeCount: 18, playerIDs: ["p3", "p6", "p9", "p10", "p11", "p12", "p13", "p14", "p15"],
+        tournamentFormat: .bestBall,
+        teams: [Team(id: "s0", name: "Rough Riders", playerIDs: ["p3", "p6", "p9", "p10"]), Team(id: "s1", name: "Bogey Bunch", playerIDs: ["p11", "p12", "p13"])],
+        director: tournamentDirector, entryFee: 100, cause: "The animal shelter")
+
+    /// Made-up entry fees. Everyone has paid except these golfers.
+    static let payments: [Payment] = [(classic, ["p16"]), (fundraiser, ["p20"]), (comingFundraiser, ["p12", "p13", "p15"])].flatMap { event, owing in
+        event.playerIDs.filter { !owing.contains($0) }.enumerated().map { offset, id in
+            Payment(id: "sample/\(event.id)/\(id)", eventID: event.id, playerID: id, kind: .payment, amount: event.entryFee,
+                    method: Payment.Method.allCases[offset % 3], directorID: tournamentDirector.id, date: day(-3 - offset % 4, hour: 12, minute: 0))
+        }
+    }
+
     static let tournaments = [classic, fundraiser]
+    /// Not played yet, so they have no scores.
+    static let comingTournaments = [comingFundraiser]
     static let events = leagueWeeks + tournaments
 
     /// A finished card for every golfer in every event. See `isOpen` for the ones left to enter.

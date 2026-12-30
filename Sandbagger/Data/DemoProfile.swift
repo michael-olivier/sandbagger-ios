@@ -3,7 +3,7 @@ import Observation
 
 /// Made-up golfers that show what Home looks like for different kinds of people.
 enum DemoProfile: String, CaseIterable, Identifiable, Sendable {
-    case leagueAndTournament, leagueOnly, justJoined, tournamentOnly, looking, director
+    case leagueAndTournament, leagueOnly, justJoined, tournamentOnly, looking, director, tournamentDirector
     /// Someone who used Sign Up. Not one of the made-up golfers.
     case signedUp
 
@@ -19,6 +19,7 @@ enum DemoProfile: String, CaseIterable, Identifiable, Sendable {
         case .tournamentOnly: "p16"
         case .looking: "p17"
         case .director: SampleData.director.id
+        case .tournamentDirector: SampleData.tournamentDirector.id
         case .signedUp: "me"
         }
     }
@@ -31,6 +32,7 @@ enum DemoProfile: String, CaseIterable, Identifiable, Sendable {
         case .tournamentOnly: "Plays one tournament a year"
         case .looking: "Looking for a league to join"
         case .director: "Directs a league, but doesn't play in it"
+        case .tournamentDirector: "Directs tournaments: players, teams and payments"
         case .signedUp: "Just signed up"
         }
     }
@@ -53,7 +55,7 @@ enum DemoLogin {
     }
 
     private static func username(_ profile: DemoProfile) -> String {
-        (SampleData.everyone + [SampleData.director]).first { $0.id == profile.playerID }?.firstName.lowercased() ?? ""
+        (SampleData.everyone + [SampleData.director, SampleData.tournamentDirector]).first { $0.id == profile.playerID }?.firstName.lowercased() ?? ""
     }
 }
 

@@ -24,7 +24,7 @@ struct SearchView: View {
         return byName + sorted.filter { !byName.contains($0) && teamName($0).hasWord(startingWith: query) }
     }
     private var tournaments: [Event] {
-        store.myTournaments.filter { "\($0.name) \($0.kindLabel)".hasWord(startingWith: query) }
+        store.shownTournaments.filter { "\($0.name) \($0.kindLabel)".hasWord(startingWith: query) }
     }
 
     var body: some View {

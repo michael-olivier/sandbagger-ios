@@ -23,6 +23,7 @@ function snapshot(store) {
     corrections: store.corrections.map(c => `${store.summary(c)} ${c.reason}. ${store.effect(c)}`),
     unread: store.unreadCorrections.map(c => c.player),
     adjusted: [...weeks.flatMap(e => e.playerIDs.map(id => store.adjustment(e, id) ?? '')), ...store.standings.map(r => r.team).sort((a, b) => (a.id < b.id ? -1 : 1)).map(t => store.adjustments(t).join(', '))],
+    desk: store.tournaments.map(e => `${e.id} $${e.entryFee} ${e.playerIDs.length} $${store.collected(e)} ${store.directs(e)} ${store.canSetUp(e)} ${store.toDo(e).join(', ')}`),
     results: weeks.flatMap(w => w.matchups.map(m => {
       const r = store.result(w, m);
       return r ? `${r.lines.map(l => `${l.homeScore}-${l.awayScore}`).join(' ')} ${pointsLabel(r.homePoints)}-${pointsLabel(r.awayPoints)}` : 'waiting';
@@ -79,6 +80,43 @@ test('a team is warned only while its own scores are missing', () => {
     assert.equal(store.owesScores(week), i === 0);
   });
   assert.equal(new Store('director').owesScores(week), false);
+});
+
+test('only the tournament director sets up players and teams', () => {
+  const storage = memory(), maria = new Store('tournamentDirector', { storage }), event = () => maria.tournaments[2];
+  maria.removePlayer(maria.tournaments[1], 'p3'); // locked: scores are in
+  assert.equal(maria.tournaments[1].playerIDs.length, 16);
+  maria.addPlayer(event(), 'p0'); maria.addPlayer(event(), 'p0');
+  assert.equal(event().playerIDs.length, 10);
+  assert.ok(maria.addNewPlayer(event(), { name: ' ' }) && maria.addNewPlayer(event(), { name: 'anna reyes' }));
+  assert.equal(maria.addNewPlayer(event(), { name: 'Lou Grant', tees: 'mens' }), null);
+  const lou = event().playerIDs.at(-1);
+  assert.ok(maria.saveTeam(event(), null, 'bogey bunch', []) && maria.saveTeam(event(), null, 'New', ['p3']) && maria.saveTeam(event(), null, 'New', ['p16']));
+  assert.ok(maria.saveTeam(event(), 's1', 'Bogeys', ['p11', 'p12', 'p13', 'p14', 'p15']));
+  assert.equal(maria.saveTeam(event(), 's1', 'Bogeys', ['p11', 'p12', 'p14', 'p15']), null);
+  assert.equal(maria.saveTeam(event(), null, 'Newcomers', ['p0', lou]), null);
+  const again = new Store('tournamentDirector', { storage });
+  assert.deepEqual(again.tournaments[2].teams.map(t => t.name), ['Rough Riders', 'Bogeys', 'Newcomers']);
+  assert.deepEqual(again.withoutTeam(again.tournaments[2]), ['p13']);
+  assert.equal(again.player(lou).name, 'Lou Grant');
+  again.deleteTeam(again.tournaments[2], 's0');
+  assert.equal(again.withoutTeam(again.tournaments[2]).length, 5);
+  michael.addPlayer(michael.tournaments[2], 'p0'); michael.recordPayment(michael.tournaments[2], ['p12'], 'cash');
+  assert.equal(michael.myTournaments.length, 2);
+  assert.equal(michael.owed(michael.tournaments[2], 'p12'), 100);
+});
+
+test('payments stay on the record', () => {
+  const maria = new Store('tournamentDirector', { storage: memory() }), event = () => maria.tournaments[2];
+  maria.recordPayment(event(), ['p11', 'p12', 'p13'], 'check');
+  assert.equal(maria.collected(event()), 800);
+  assert.deepEqual(maria.stillOwing(event()), ['p15']);
+  maria.takeBack(event(), 'p13', 'mistake');
+  assert.deepEqual(maria.paymentsOf(event(), 'p13').map(p => maria.paymentTitle(p)), ['Paid $100 by check', 'Took back $100, recorded by mistake']);
+  maria.removePlayer(event(), 'p12');
+  assert.deepEqual(maria.refundsToGive(event()), ['p12']);
+  maria.takeBack(event(), 'p12', 'refund'); maria.takeBack(event(), 'p12', 'refund');
+  assert.deepEqual([maria.refundsToGive(event()).length, maria.collected(event()), maria.paymentsOf(event(), 'p12').length], [0, 600, 2]);
 });
 
 test('one person can play and direct', () => {

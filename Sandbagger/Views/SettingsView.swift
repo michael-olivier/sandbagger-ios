@@ -15,7 +15,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        let me = store.me
+        let me = store.me, directed = store.directedTournaments
         NavigationStack {
             Page {
                 Text("Your profile").font(.heading3)
@@ -23,7 +23,7 @@ struct SettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(me.name).font(.body1Bold)
-                            Text(store.isInLeague ? store.place(of: me.id) : "Not in a league").font(.body2).foregroundStyle(.softText)
+                            Text(store.isInLeague || !directed.isEmpty ? store.place(of: me.id) : "Not in a league").font(.body2).foregroundStyle(.softText)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.body2Bold).accessibilityHidden(true)
@@ -34,6 +34,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
                 if store.isInLeague { note(store.league.name, leagueDetail) }
+                if !directed.isEmpty { note("Tournaments", "You direct \(directed.map(\.name).formatted(.list(type: .and)))") }
                 note("Handicap", "GHIN is not connected yet, so handicaps are samples.")
                 note("Your scores", "Scores you enter are saved only on this phone.")
                 Text("Sandbagger \(version)").font(.body2).foregroundStyle(.softText)
