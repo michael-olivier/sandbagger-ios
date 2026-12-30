@@ -18,7 +18,7 @@ const everyone = [...leaguePlayers, person('p16', 'Walt Hayes'), person('p17', '
 /** Runs the league but doesn't play, so there is no team, handicap or scorecard. */
 const director = person('p18', 'Pat Morgan');
 /** Who runs which league. Playing in a league comes from its golfer list. */
-const directorsOf = { 'Oakmont Valley League': ['p0', 'p18'] };
+const directorsOf = { 'Sandbagger League': ['p0', 'p18'] };
 /** On the golfer list, but hasn't connected in the app yet. */
 export const notConnected = ['p7'];
 export const joinRequests = [
@@ -37,7 +37,7 @@ const STROKE_INDEXES = [7, 3, 11, 15, 1, 9, 17, 5, 13, 8, 16, 2, 10, 4, 18, 6, 1
 const HOLES = PARS.map((par, i) => ({ number: i + 1, par, womensPar: WOMENS_PARS[i], strokeIndex: STROKE_INDEXES[i] }));
 const course = { name: 'Oakmont Valley GC', rating: 71.2, slope: 132 };
 
-export const league = { name: 'Oakmont Valley League', director: 'Pat Morgan', code: 'GOLF26' };
+export const league = { name: 'Sandbagger League', director: 'Pat Morgan', code: 'GOLF26', contact: 'text message' };
 export const localLeagues = [
   ['Aurora After Work', 'Sam Ortiz', 'Cottonwood Creek GC', 'Aurora', 'Wednesdays, 5:00 PM', '9 holes, play your own score', 6],
   ['Boulder Bend Scramble', 'Alex Kim', 'Boulder Bend GC', 'Boulder', 'Thursdays, 5:15 PM', '9 holes, four-player teams', 1],
@@ -65,6 +65,25 @@ const comingWeeks = [
   week(6, [[0, 6], [1, 7], [2, 4], [3, 5]], { sideGame: 'Longest Drive on 8' }),
   week(7, [[0, 7], [1, 6], [2, 5], [3, 4]], { isBackNine: true, sideGame: 'Fewest Putts' }),
 ];
+/** PLACEHOLDER rules. The league director will supply the real ones. */
+export const localRules = [
+  ["Lost ball or out of bounds", "Drop where the ball was lost or went out, add 2 strokes and play on. You don't go back to hit again (stroke and distance)."],
+  ["Most strokes on a hole", "Pick up once you reach double par. That is the highest score that counts."],
+  ["Short putts", "A putt inside the length of the putter grip is good. Pick it up and add 1 stroke."],
+  ["Moving the ball", "In the fairway you may lift, clean and place the ball within one club length, no closer to the hole."],
+  ["Points", "Each match is worth 3 points: 1 for each golfer who wins more holes than their opponent, and 1 for the team that wins more holes in all. A tie is worth half a point each."],
+  ["Can't play?", "Tell the league director, who can name a substitute. The points still go to your team."],
+  ["Rain", "If the course closes, the match is postponed. The two teams agree on a new day."],
+];
+/** One match rained out in week 1, to show what a makeup looks like. It has no scores. */
+const postponed = [{ event: 'week1', matchup: 'w1-0-1', reason: 'Rain closed the course.' }];
+/** What golfers write to their director about. Each starts the message for them. */
+export const contactTopics = {
+  'Update a score': week => `A score needs to be updated.\n${week}\nGolfer:\nHole:\nCorrect score:`,
+  'Report a conflict': () => "I have a conflict and can't play on ",
+  'Schedule a makeup': () => 'Our match still has to be made up. We can play on ',
+  'Something else': () => '',
+};
 const tournament = {
   id: 'classic', name: 'Sandbagger Classic', kind: 'tournament', date: day(0, 17, 30), course, holeCount: 18, matchups: [],
   playerIDs: [...leaguePlayers.map(p => p.id).filter(id => id !== 'p2' && id !== 'p7'), 'p16'],
@@ -106,6 +125,8 @@ export function holeName(strokes, par) {
   if (d <= -3) return 'Albatross';
   return { '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' }[d] ?? `${d} over par`;
 }
+
+export const ordinal = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
 export function pointsLabel(points) {
   const whole = Math.floor(points);
@@ -380,8 +401,8 @@ export class Store {
   card(event, id) {
     const key = `${event.id}/${id}`;
     const own = regularWeeks.at(-1).matchups.find(m => inMatch(m).includes(this.userID));
-    const isOpen = event.id === 'week4' ? id === 'p11' || !!own && inMatch(own).includes(id)
-      : event.id === 'classic' && id === this.userID;
+    const isOpen = postponed.some(p => p.event === event.id && p.matchup === this.matchup(event, id)?.id) || (event.id === 'week4' ? id === 'p11' || !!own && inMatch(own).includes(id)
+      : event.id === 'classic' && id === this.userID);
     return this.cards[key] ?? (isOpen ? null : finishedCards[key])
       ?? { strokes: Array(event.holeCount).fill(null), submittedAt: null };
   }
@@ -416,6 +437,39 @@ export class Store {
     delete this.drafts[event.id];
     this.save();
     return true;
+  }
+
+  // The League page
+  /** Every week of the season, played or not. */
+  get season() { return [...this.weeks, ...comingWeeks]; }
+  isStillToCome(event) { return !this.weeks.some(w => w.id === event.id); }
+  /** The weeks up to and including this one, newest first. */
+  weeksThrough(last) { return this.weeks.filter(w => w.date <= last.date).reverse(); }
+  get myTeam() { return this.playsInLeague ? this.team(this.userID) : null; }
+  /** Found by team, so it is right even when a substitute is playing. */
+  matchupOf(team, event) { return event.matchups.find(m => m.home.id === team.id || m.away.id === team.id); }
+  /** Who played for this team that week, substitutes included. */
+  golfersOf(team, event) { const m = this.matchupOf(team, event); return (m.home.id === team.id ? m.home : m.away).playerIDs; }
+  /** Matches that still need a new day. */
+  get postponed() {
+    return postponed.map(({ event: id, matchup, reason }) => {
+      const event = this.weeks.find(w => w.id === id);
+      return { event, matchup: event.matchups.find(m => m.id === matchup), reason };
+    });
+  }
+  /** Why a match has no result yet. */
+  missing(event, m) {
+    if (postponed.some(p => p.matchup === m.id)) return 'Postponed, needs a new day';
+    const missing = inMatch(m).filter(id => !this.card(event, id).submittedAt);
+    return missing.length === inMatch(m).length ? 'No scores submitted yet' : `Waiting for scores from ${list(missing.map(id => this.player(id).firstName))}`;
+  }
+  /** "Carlos won 3 holes and Michael won 1. 1 point." */
+  explain(m, line) {
+    const holes = n => (n === 1 ? '1 hole' : `${n} holes`), inAll = line.home ? '' : ' in all';
+    const home = line.home ? this.player(line.home).firstName : m.home.name, away = line.away ? this.player(line.away).firstName : m.away.name;
+    if (line.homePoints === line.awayPoints) return `${home} and ${away} each won ${holes(line.homeScore)}${inAll}. Half a point each.`;
+    const [winner, loser, best, other] = line.homePoints ? [home, away, line.homeScore, line.awayScore] : [away, home, line.awayScore, line.homeScore];
+    return `${winner} won ${holes(best)}${inAll} and ${loser} won ${other}. 1 point.`;
   }
 
   // Results
@@ -483,9 +537,11 @@ export class Store {
       return `${this.player(home).firstName} and ${this.player(away).firstName} play even. Nobody gets a stroke.`;
     });
   }
-  get standings() {
+  get standings() { return this.standingsThrough(this.currentWeek); }
+  /** How the teams stood once this week was played. */
+  standingsThrough(last) {
     const table = teams.map(team => ({ team, points: 0, wins: 0, losses: 0, ties: 0 }));
-    for (const event of this.weeks) for (const m of event.matchups) {
+    for (const event of this.weeks.filter(w => w.date <= last.date)) for (const m of event.matchups) {
       const r = this.result(event, m);
       if (!r) continue;
       for (const [team, ours, theirs] of [[m.home, r.homePoints, r.awayPoints], [m.away, r.awayPoints, r.homePoints]]) {
@@ -496,7 +552,10 @@ export class Store {
     }
     table.sort((a, b) => b.points - a.points || b.wins - a.wins || (a.team.name < b.team.name ? -1 : 1));
     for (const row of table) {
-      row.place = table.findIndex(o => o.points === row.points && o.wins === row.wins) + 1;
+      const same = table.filter(o => o.points === row.points && o.wins === row.wins), isTied = same.length > 1;
+      row.place = table.indexOf(same[0]) + 1;
+      row.label = `${isTied ? 'T' : ''}${row.place}`;
+      row.title = `${isTied ? 'Tied for ' : ''}${ordinal(row.place)} Place`;
       row.record = `${row.wins} won, ${row.losses} lost${row.ties ? `, ${row.ties} tied` : ''}`;
     }
     return table;

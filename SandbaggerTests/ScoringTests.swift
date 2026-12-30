@@ -138,6 +138,18 @@ struct ScoringTests {
         let table = Scoring.standings(teams: [matchup.home, matchup.away], results: [(matchup, result)])
         #expect(table.map(\.team.id) == [matchup.away.id, matchup.home.id])
         #expect(table[0].record == "1 won, 0 lost")
+        #expect(table.map(\.placeLabel) == ["1", "2"])
+    }
+
+    @Test func placesAreNamed() {
+        #expect([1, 2, 3, 4, 11, 12, 13, 21, 102].map(Scoring.ordinal) == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "102nd"])
+        let start = Scoring.standings(teams: SampleData.teams, results: [])
+        #expect(start.allSatisfy { $0.placeLabel == "T1" && $0.placeTitle == "Tied for 1st Place" })
+    }
+
+    @Test func tallyCountsHolesAgainstPar() {
+        let tally = Scoring.tally([3, 4, 5, 6, 8, 1], pars: [4, 4, 4, 4, 4, 3])
+        #expect(tally == (under: 2, par: 1, bogey: 1, more: 2))
     }
 }
 
@@ -535,12 +547,12 @@ struct LeagueStoreTests {
             let aces = s.standings.first { $0.team.name == "Aces" }!
             return aces.wins + aces.losses + aces.ties
         }
-        #expect(played(store) == 3)
+        #expect(played(store) == 2) // week 1 was rained out
         for hole in 0..<9 {
             store.saveHole(hole, strokes: Dictionary(uniqueKeysWithValues: group.map { ($0, 4) }), event: week)
         }
         store.submit(event: week, playerIDs: group)
-        #expect(played(store) == 4)
+        #expect(played(store) == 3)
     }
 
     @Test func greetingFollowsTheClock() {
@@ -571,6 +583,38 @@ struct LeagueStoreTests {
         #expect(looking.upcoming.isEmpty && looking.nextRound == nil)
         let new = LeagueStore(profile: .signedUp, name: "Pat", fileURL: temporaryFile())
         #expect(new.upcoming.isEmpty && new.lastRound == nil)
+    }
+
+    @Test func postponedMatchHasNoResultUntilItIsPlayed() throws {
+        let store = LeagueStore(fileURL: temporaryFile())
+        let (_, week, matchup) = try #require(store.postponed.first)
+        #expect(week.id == "week1" && store.result(of: matchup, in: week) == nil)
+        #expect(store.missing(from: matchup, in: week) == "Postponed, needs a new day")
+        #expect(!store.leaderboard(week).contains { matchup.playerIDs.contains($0.playerID) })
+        #expect(store.upcoming.first?.id == "week4") // it has no day yet
+    }
+
+    @Test func standingsCanBeReadWeekByWeek() throws {
+        let store = LeagueStore(fileURL: temporaryFile())
+        let first = store.standings(through: store.weeks[0])
+        #expect(first.reduce(0) { $0 + $1.points } == 9) // three matches, one postponed
+        #expect(store.standings(through: store.currentWeek) == store.standings)
+        #expect(store.weeks(through: store.weeks[2]).map(\.id) == ["week3", "week2", "week1"])
+        #expect(store.season.count == 7 && store.isStillToCome(store.season[4]) && !store.isStillToCome(store.currentWeek))
+    }
+
+    @Test func aTeamKeepsItsMatchWhenASubstitutePlays() throws {
+        let store = LeagueStore(fileURL: temporaryFile()), team = try #require(store.myTeam)
+        store.setSubstitute(store.player("p19"), for: "p0")
+        #expect(store.currentWeek.matchup(for: "p0") == nil)
+        #expect(store.matchup(of: team, in: store.currentWeek) != nil)
+        #expect(store.golfers(of: team, in: store.currentWeek) == ["p19", "p1"])
+        #expect(LeagueStore(profile: .director, fileURL: temporaryFile()).myTeam == nil)
+    }
+
+    @Test func messagesToTheDirectorStartThemselves() {
+        let text = ContactTopic.score.message(to: "Pat", from: "Tom Bradley", week: "Week 3")
+        #expect(text.hasPrefix("Hi Pat, this is Tom Bradley.") && text.contains("\nWeek 3\n"))
     }
 
     @Test func comingWeeksAreRealMatchesAndNeverCountInStandings() {

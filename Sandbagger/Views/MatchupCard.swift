@@ -42,7 +42,7 @@ struct MatchupCard: View {
         }
         .padding(24)
         .cardSurface()
-        .sheet(isPresented: $isShowingScorecard) { LeagueScorecard(event: event, playerID: matchup.playerIDs[0]) }
+        .sheet(isPresented: $isShowingScorecard) { LeagueScorecard(event: event, playerID: matchup.playerIDs[0], showsResult: store.result(of: matchup, in: event) != nil) }
     }
 
     // MARK: What to do next
@@ -53,6 +53,7 @@ struct MatchupCard: View {
         return layout {
             if let play {
                 Button(play, action: onPlay).buttonStyle(SmallButtonStyle())
+                    .disabled(!event.isOpenForScoring)
                     .accessibilityLabel("\(play), \(event.name)")
             }
             if hasScores {
@@ -106,6 +107,7 @@ struct MatchupCard: View {
 
     private func note(_ status: PlayStatus) -> String? {
         if case .underway = status { return "You're keeping score" }
+        if !event.isOpenForScoring { return "You can enter scores on the day of the round" }
         guard let result = store.result(of: matchup, in: event) else { return nil }
         let home = result.homePoints, away = result.awayPoints
         if home == away { return "Tied, \(Scoring.pointsLabel(home)) points each" }

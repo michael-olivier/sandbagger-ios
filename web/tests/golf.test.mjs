@@ -17,7 +17,7 @@ function snapshot(store) {
   return {
     upcoming: store.upcoming.map(e => e.id), nextRound: store.nextRound?.id ?? '', lastRound: store.lastRound?.score ?? 0,
     players: store.players.map(p => p.id),
-    standings: store.standings.map(r => `${r.place} ${r.team.name} ${pointsLabel(r.points)} ${r.record}`),
+    standings: store.standings.map(r => `${r.label} ${r.team.name} ${pointsLabel(r.points)} ${r.record}`),
     net: board('net'), gross: board('gross'),
     corrections: store.corrections.map(c => `${store.summary(c)} ${c.reason}. ${store.effect(c)}`),
     unread: store.unreadCorrections.map(c => c.player),
@@ -26,6 +26,8 @@ function snapshot(store) {
       const r = store.result(w, m);
       return r ? `${r.lines.map(l => `${l.homeScore}-${l.awayScore}`).join(' ')} ${pointsLabel(r.homePoints)}-${pointsLabel(r.awayPoints)}` : 'waiting';
     })),
+    explained: weeks.flatMap(w => w.matchups.flatMap(m => store.result(w, m)?.lines.map(l => store.explain(m, l)) ?? [store.missing(w, m)])),
+    standingsByWeek: weeks.map(w => store.standingsThrough(w).map(r => `${r.title} ${r.team.name}`)),
     notes: [...allEvents, ...coming].flatMap(e => e.matchups.flatMap(m => store.strokeNotes(e, m))),
     outcomes: weeks.flatMap(e => e.playerIDs.map(id => store.outcomes(e, id).join(' '))),
     handicaps: Array.from({ length: 18 }, (_, i) => {

@@ -4,9 +4,23 @@ import Foundation
 enum SampleData {
     /// The league everyone in the sample data plays in.
     static let league = League(
-        id: "oakmont", name: "Oakmont Valley League", director: "Pat Morgan", course: course,
+        id: "oakmont", name: "Sandbagger League", director: "Pat Morgan", course: course,
         schedule: "Weekly", format: "9 holes, match play, two-player teams", openSpots: 0)
     static let leagueCode = "GOLF26"
+
+    /// PLACEHOLDER rules. The league director will supply the real ones.
+    static let localRules: [LocalRule] = [
+        ("Lost ball or out of bounds", "Drop where the ball was lost or went out, add 2 strokes and play on. You don't go back to hit again (stroke and distance)."),
+        ("Most strokes on a hole", "Pick up once you reach double par. That is the highest score that counts."),
+        ("Short putts", "A putt inside the length of the putter grip is good. Pick it up and add 1 stroke."),
+        ("Moving the ball", "In the fairway you may lift, clean and place the ball within one club length, no closer to the hole."),
+        ("Points", "Each match is worth 3 points: 1 for each golfer who wins more holes than their opponent, and 1 for the team that wins more holes in all. A tie is worth half a point each."),
+        ("Can't play?", "Tell the league director, who can name a substitute. The points still go to your team."),
+        ("Rain", "If the course closes, the match is postponed. The two teams agree on a new day."),
+    ].map { LocalRule(title: $0.0, text: $0.1) }
+
+    /// One match rained out in week 1, to show what a makeup looks like. It has no scores.
+    static let postponed = [PostponedMatch(eventID: "week1", matchupID: "w1-0-1", reason: "Rain closed the course.")]
 
     /// Made-up leagues for golfers who are looking for one.
     static let localLeagues: [League] = [
@@ -106,7 +120,7 @@ enum SampleData {
              womensPar: womensPars[$0.offset], womensStrokeIndex: strokeIndexes[$0.offset])
     }
 
-    /// Weeks 1 to 3 are finished. Week 4 is the one to score.
+    /// Weeks 1 to 3 are finished, apart from one postponed match. Week 4 is the one to score.
     static let leagueWeeks: [Event] = [
         [(0, 1), (2, 3), (4, 5), (6, 7)],
         [(0, 2), (1, 3), (4, 6), (5, 7)],
@@ -158,9 +172,10 @@ enum SampleData {
     ]
 
     /// Cards this golfer still has to enter: their own match this week, and their own tournament score.
-    /// One other league match is always missing Kelly's card.
+    /// One other league match is always missing Kelly's card, and a postponed match has none.
     static func isOpen(_ event: Event, _ playerID: String, for userID: String) -> Bool {
-        switch event.id {
+        if postponed.contains(where: { $0.eventID == event.id && $0.matchupID == event.matchup(for: playerID)?.id }) { return true }
+        return switch event.id {
         case "week4": playerID == "p11" || leagueWeeks.last?.matchup(for: userID)?.playerIDs.contains(playerID) == true
         case "classic": playerID == userID
         default: false

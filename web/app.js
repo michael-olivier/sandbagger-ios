@@ -1,7 +1,7 @@
 // The screens of the web preview. Each view returns HTML for its page; taps are handled in `actions`.
 import {
   Store, league, localLeagues, regularWeeks, profiles, holesOf, parsFor, parFor, toPar, holeName, pointsLabel, list, pairings, inMatch, isOpenForScoring,
-  teams, joinRequests, notConnected, reasons,
+  teams, joinRequests, notConnected, reasons, localRules, contactTopics,
 } from './golf.js';
 
 const PASSWORD = 'golf';
@@ -17,6 +17,8 @@ const storage = (() => { try { return window.localStorage; } catch { return unde
 // MARK: Icons. Lucide (lucide.dev), as in the app. License: assets/Lucide-LICENSE.txt.
 
 const SHAPES = {
+  out: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  director: '<path d="M10 15H6a4 4 0 0 0-4 4v2"/><path d="m14.305 16.53.923-.382"/><path d="m15.228 13.852-.923-.383"/><path d="m16.852 12.228-.383-.923"/><path d="m16.852 17.772-.383.924"/><path d="m19.148 12.228.383-.923"/><path d="m19.53 18.696-.382-.924"/><path d="m20.772 13.852.924-.383"/><path d="m20.772 16.148.924.383"/><circle cx="18" cy="15" r="3"/><circle cx="9" cy="7" r="4"/>',
   home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   league: '<path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2"/><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2"/><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3"/><path d="M4 22h16"/><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"/><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3"/>',
   tournaments: '<path d="M12 13V2l8 4-8 4"/><path d="M20.561 10.222a9 9 0 1 1-12.55-5.29"/><path d="M8.002 9.997a5 5 0 1 0 8.9 2.02"/>',
@@ -39,6 +41,8 @@ const check = size => solid('<path d="m7 12.500 3.500 3.500 6.500-7.500" fill="n
 const info = size => solid('<path d="M12 11v6" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/><circle cx="12" cy="7" r="1.500" fill="#fff"/>', size);
 const warning = '<svg class="icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M10.300 3.200a2 2 0 0 1 3.400 0l8.500 14.800a2 2 0 0 1-1.700 3H3.500a2 2 0 0 1-1.700-3zM11 9v5h2V9zm0 6.500v2h2v-2z"/></svg>';
 const personIcon = '<svg class="icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7.500" r="4.500"/><path d="M3.500 21c0-5 3.800-7.500 8.500-7.500s8.500 2.500 8.500 7.500z"/></svg>';
+/** A wreath for the top three teams. Drawn for Sandbagger. */
+const medal = (place, color) => `<span class="medal" aria-hidden="true" style="color:${color}"><svg viewBox="0 0 64 64" fill="currentColor"><circle cx="32" cy="31" r="15" fill="none" stroke="currentColor" stroke-width="2.5"/><ellipse cx="37.0" cy="54.5" rx="6" ry="2.7" transform="rotate(12 37.0 54.5)"/><ellipse cx="27.0" cy="54.5" rx="6" ry="2.7" transform="rotate(-192 27.0 54.5)"/><ellipse cx="47.1" cy="49.7" rx="6" ry="2.7" transform="rotate(-15 47.1 49.7)"/><ellipse cx="16.9" cy="49.7" rx="6" ry="2.7" transform="rotate(-165 16.9 49.7)"/><ellipse cx="53.9" cy="40.8" rx="6" ry="2.7" transform="rotate(-42 53.9 40.8)"/><ellipse cx="10.1" cy="40.8" rx="6" ry="2.7" transform="rotate(-138 10.1 40.8)"/><ellipse cx="56.0" cy="29.7" rx="6" ry="2.7" transform="rotate(-69 56.0 29.7)"/><ellipse cx="8.0" cy="29.7" rx="6" ry="2.7" transform="rotate(-111 8.0 29.7)"/><ellipse cx="52.8" cy="19.0" rx="6" ry="2.7" transform="rotate(-96 52.8 19.0)"/><ellipse cx="11.2" cy="19.0" rx="6" ry="2.7" transform="rotate(-84 11.2 19.0)"/><ellipse cx="45.1" cy="10.9" rx="6" ry="2.7" transform="rotate(-123 45.1 10.9)"/><ellipse cx="18.9" cy="10.9" rx="6" ry="2.7" transform="rotate(-57 18.9 10.9)"/></svg><b>${place}</b></span>`;
 const flagIcon = '<svg class="icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2.500h2V4h12l-2.500 4.500L19 13H7v8.500H5z"/></svg>';
 
 // MARK: What is on screen
@@ -46,7 +50,7 @@ const flagIcon = '<svg class="icon" aria-hidden="true" width="24" height="24" vi
 let store = new Store('leagueAndTournament', { storage });
 let state;
 const freshState = () => ({
-  tab: 'home', leagueSection: 'results', week: regularWeeks.length - 1, tourSection: 'leaders', ranking: 'net', find: '',
+  tab: 'home', leagueSection: 'team', week: regularWeeks.length - 1, tourSection: 'leaders', ranking: 'net', find: '',
   /** Pages open in each tab, the front one last. */
   stacks: Object.fromEntries(['home', 'league', 'tournaments', 'settings'].map(tab => [tab, [{ view: tab }]])),
   /** A tournament round covers the whole screen. */
@@ -81,6 +85,7 @@ const holesLabel = e => (e.holeCount === 9 ? (e.isBackNine ? 'Back 9' : 'Front 9
 const shortFacts = e => `${holesLabel(e)} • ${e.sideGame ?? e.course.name}`;
 const kindLabel = e => (e.kind === 'league' ? `LEAGUE: ${e.name}` : 'TOURNAMENT');
 const eventByID = id => [...store.weeks, ...store.upcoming, store.myTournament].find(e => e?.id === id);
+const badge = (text, kind) => `<span class="badge ${kind}"><i></i>${text}</span>`;
 
 // MARK: Pages
 
@@ -119,8 +124,17 @@ const views = {
   },
   league: () => {
     if (!store.isInLeague) return titled('League', `<h2>You're not in a league yet</h2>${joinCards()}`);
-    const section = { results: weekBoard, standings: seasonBoard, rules: () => rules(store.currentWeek) }[state.leagueSection]();
-    return titled('League', `<p class="t3">${league.name}</p>${thisWeek()}${store.playsInLeague && store.substituteFor(store.userID) ? card(label(info(20), `${store.player(store.substituteFor(store.userID)).name} is playing for you this week`)) : ''}${store.isDirector ? button('Manage League', 'push', 'manage', { plain: true }) : ''}${choices('leagueSection', state.leagueSection, [['results', 'Results'], ['standings', 'Standings'], ['rules', 'Rules']])}${section}`);
+    const e = store.season[state.week], team = store.myTeam;
+    // A director who doesn't play has no team to show.
+    const shown = !team && state.leagueSection === 'team' ? 'results' : state.leagueSection;
+    const tabs = [...(team ? [['team', 'Your Team']] : []), ['results', 'Results'], ['standings', 'Standings']];
+    // Nobody needs to write to themselves.
+    const canContact = store.me.name !== league.director;
+    const page = titled(league.name, `<div class="tabs" role="group">${tabs.map(([value, title]) => `<button ${act('leagueSection', value)} aria-pressed="${value === shown}">${title}</button>`).join('')}</div>
+      ${shown === 'standings' ? '' : weekPicker(store.season, state.week, 'week')}${{ team: () => teamBoard(team, e), results: () => resultsBoard(e), standings: standingsBoard }[shown]()}
+      <div class="actions ends"><button class="small-button wide plain" ${act('leagueRules')}><span>League Rules</span></button>${canContact ? `<button class="small-button wide plain" ${act('contact')}><span>Contact League</span></button>` : ''}</div>`);
+    if (store.isDirector) page.body = `<button class="director" ${act('push', 'manage')} aria-label="Manage League">${icon('director', 24, 1.5)}</button>${page.body}`;
+    return page;
   },
   tournaments: () => {
     const e = store.myTournament;
@@ -169,7 +183,7 @@ const views = {
   },
   pickScore: entry => {
     const index = entry.week ??= store.weeks.length - 1, e = store.weeks[index];
-    return titled('Correct a Score', `<h2>Tap the golfer whose score is wrong.</h2><p>Only a league director can change a submitted score. Both teams are told what changed and why.</p>${weekPicker(index, 'pickWeek')}${e.matchups.map(m => {
+    return titled('Correct a Score', `<h2>Tap the golfer whose score is wrong.</h2><p>Only a league director can change a submitted score. Both teams are told what changed and why.</p>${weekPicker(store.weeks, index, 'pickWeek')}${e.matchups.map(m => {
       const submitted = inMatch(m).filter(id => store.card(e, id).submittedAt);
       return submitted.length ? `<h3>${m.home.name} vs. ${m.away.name}</h3>${submitted.map(id => linkRow(`correct/${e.id}~${id}`, store.player(id).name, `${gross(e, id)} strokes${store.adjustment(e, id) ? `<br>${store.adjustment(e, id)}` : ''}`)).join('')}` : '';
     }).join('')}<p class="callout soft">Scores that aren't submitted yet aren't listed. Golfers can still change those.</p>`, { back: true });
@@ -314,11 +328,8 @@ const absentCount = () => Object.keys(store.substitutions[store.currentWeek.id] 
 const linkRow = (page, title, detail) => `<button class="card row" ${act('push', page)}><span><b class="t3">${esc(title)}</b><span class="soft">${detail}</span></span>${icon('forward', 20, 3)}</button>`;
 
 /** This golfer's match from first tee to final result: how it stands, who plays whom, and what to do next. */
-function thisWeek() {
-  const e = store.currentWeek, m = store.playsInLeague && store.matchup(e);
-  if (!m) return '';
+function matchupCard(e, m) {
   const status = store.status(e), isDone = status.is === 'done', r = store.result(e, m);
-  const badge = (text, kind) => `<span class="badge ${kind}"><i></i>${text}</span>`;
   const day = fmt({ weekday: 'short', month: 'short', day: 'numeric' })(e.date), hole = holesOf(e).findIndex(h => h.number === status.nextHole);
   const [stage, place] = {
     done: () => [badge('Complete', 'info'), day],
@@ -326,55 +337,132 @@ function thisWeek() {
     ready: () => [badge(status.playerIDs.includes(store.userID) ? 'Not started' : 'Waiting for scores', 'neutral'), `${day} • ${clock(e.date)}`],
   }[status.is]();
   const best = r && Math.max(r.homePoints, r.awayPoints), least = r && Math.min(r.homePoints, r.awayPoints);
-  const note = status.is === 'underway' ? "You're keeping score" : !r ? '' : best === least ? `Tied, ${pointsLabel(best)} points each`
+  const note = status.is === 'underway' ? "You're keeping score" : !isOpenForScoring(e) ? 'You can enter scores on the day of the round' : !r ? '' : best === least ? `Tied, ${pointsLabel(best)} points each`
     : `${r.homePoints > r.awayPoints ? m.home.name : m.away.name} won, ${pointsLabel(best)} points to ${pointsLabel(least)}`;
   const golfer = (id, side) => {
     const isSub = store.isSubstitute(e, id), index = store.index(id).toFixed(1);
     return `<div class="opponent ${side}"><span class="photo-of">${avatar(id, 36)}${isSub ? '<img src="assets/substitute.svg" width="14" height="14" alt="">' : ''}</span><div><div class="named"><b>${esc(first(id))}</b>${strokeDots(id, store.strokesReceived(e, id).reduce((a, b) => a + b, 0))}</div><p class="sub soft">${isSub ? `Substitute, ${index}` : `${index} handicap`}</p></div></div>`;
   };
   const play = isDone ? '' : status.is === 'underway' ? (hole < 0 ? 'Review and Submit' : 'Resume Scoring') : status.playerIDs.includes(store.userID) ? 'Start Round' : 'Enter Other Scores';
-  const small = (text, action, value, plain) => `<button class="small-button${plain ? ' plain' : ''}" ${act(action, value)} aria-label="${esc(action === 'play' ? `${text}, ${e.name}` : text)}"><span>${text}</span></button>`;
+  const small = (text, action, value, plain) => `<button class="small-button${plain ? ' plain' : ''}" ${act(action, value)} aria-label="${esc(action === 'play' ? `${text}, ${e.name}` : text)}"${action === 'play' && !isOpenForScoring(e) ? ' disabled' : ''}><span>${text}</span></button>`;
   const hasScores = inMatch(m).some(id => store.card(e, id).strokes.some(x => x != null));
-  return `<h2 class="t3 mine-title">Your match this week</h2><article class="card matchup">
+  return `<article class="card matchup">
     <div class="state">${stage}<span>${place}</span></div>
     <div class="center"><h2>${m.home.name} vs. ${m.away.name}</h2>${note ? `<p class="sub soft">${note}</p>` : ''}</div>
     <div class="pairings">${pairings(m).map(p => `<div class="pairing">${golfer(p.home, 'left')}${golfer(p.away, 'right')}</div>`).join('')}</div>
-    <div class="actions">${play ? small(play, 'play', e.id) : ''}${hasScores ? small('View Scorecard', 'matchCard', '', !!play) : ''}</div></article>`;
+    <div class="actions">${play ? small(play, 'play', e.id) : ''}${hasScores ? small('View Scorecard', 'matchCard', `${e.id}/${m.id}`, !!play) : ''}</div></article>`;
 }
 
 /** The week on screen, with a button on each side to move through the season. */
-function weekPicker(index, action) {
-  const step = (by, mark, name) => `<button ${act(action, by)} aria-label="${name}"${store.weeks[index + by] ? '' : ' disabled'}>${icon(mark, 28, 3)}</button>`;
-  return `<div class="week">${step(-1, 'back', 'Previous week')}<div><h2 class="t1">${store.weeks[index].name}</h2><p>${monthDay(store.weeks[index].date)}</p></div>${step(1, 'forward', 'Next week')}</div>`;
+function weekPicker(weeks, index, action) {
+  const step = (by, mark, name) => `<button ${act(action, by)} aria-label="${name}"${weeks[index + by] ? '' : ' disabled'}>${icon(mark, 24, 2.5)}</button>`;
+  return `<div class="week">${step(-1, 'back', 'Previous week')}<div aria-live="polite"><h2>${weeks[index].name}</h2><p class="sub">${monthDay(weeks[index].date)}</p></div>${step(1, 'forward', 'Next week')}</div>`;
 }
 
-function weekBoard() {
-  const e = store.weeks[state.week];
-  return `${weekPicker(state.week, 'week')}
-    <h2>Team matches</h2>${e.matchups.map(m => matchCard(e, m)).join('')}<h2>Best scores</h2>${leaderboard(e, 'net')}`;
+// MARK: League lists
+
+/** A titled list on one card, with a line between the rows. */
+const listCard = (title, rows, note = '') => `<section class="list"><h2>${esc(title)}</h2>${note ? `<p class="sub soft">${esc(note)}</p>` : ''}<div class="rows">${rows.join('')}</div></section>`;
+const rowButton = (action, value, html, isMine) => `<button class="list-row${isMine ? ' mine' : ''}" ${act(action, value)}><div>${html}</div>${icon('forward', 16, 3)}</button>`;
+const plural = points => `${pointsLabel(points)} ${points > 0 && points <= 1 ? 'point' : 'points'}`;
+
+/** Where the team stands. The top three get a medal. */
+function standingBanner(row, title) {
+  const color = ['#C2921A', '#87919A', '#B9733A'][row.place - 1], mark = color ? medal(row.place, color) : '';
+  return `<div class="standing${color ? '' : ' plain-place'}">${mark}<div><p class="sub">${title}</p><p class="t2">${row.title}</p></div>${mark}</div>`;
 }
 
-function matchCard(e, m) {
-  const r = store.result(e, m), all = store.correctionsIn(e, inMatch(m));
-  const adjusted = all.length ? `<details><summary><span class="label">${pencil(20)}<span>Score adjusted: see what changed</span></span>${icon('expand', 20, 2.5)}</summary>${all.map(correctionDetails).join('')}</details>` : '';
-  if (!r) {
-    const missing = inMatch(m).filter(id => !store.card(e, id).submittedAt).map(first);
-    return card(`<h3>${m.home.name} vs. ${m.away.name}</h3><p>Waiting for scores from ${esc(list(missing))}</p>${adjusted}`);
-  }
-  const team = (name, points, other) => `<p class="team${points > other ? ' won' : ''}"><span>${name}${points > other ? `${check(20)}<span class="hide">Winner</span>` : ''}</span><b>${pointsLabel(points)}</b></p>`;
-  const holes = n => (n === 1 ? '1 hole' : `${n} holes`);
-  const explain = l => {
-    const home = l.home ? first(l.home) : m.home.name, away = l.away ? first(l.away) : m.away.name, all = l.home ? '' : ' in all';
-    if (l.homePoints === l.awayPoints) return `${home} and ${away} each won ${holes(l.homeScore)}${all}. Half a point each.`;
-    const [winner, loser, best, other] = l.homePoints ? [home, away, l.homeScore, l.awayScore] : [away, home, l.awayScore, l.homeScore];
-    return `${winner} won ${holes(best)}${all} and ${loser} won ${other}. 1 point.`;
-  };
-  return card(`${team(m.home.name, r.homePoints, r.awayPoints)}${team(m.away.name, r.awayPoints, r.homePoints)}
-    <details><summary>How the points were won${icon('expand', 20, 2.5)}</summary>${r.lines.map(l => `<p>${explain(l)}</p>`).join('')}${store.strokeNotes(e, m).map(n => `<p class="soft">${n}</p>`).join('')}</details>${adjusted}`);
+/** Both teams, one above the other, with their points on the right. The winner is bold. */
+function matchPoints(e, m) {
+  const r = store.result(e, m);
+  const line = (name, points, other) => `<p class="team${points > other ? ' won' : ''}"><span>${name}${points > other ? `${check(16)}<span class="hide">Winner</span>` : ''}</span><b>${r ? pointsLabel(points) : ''}</b></p>`;
+  return line(m.home.name, r?.homePoints, r?.awayPoints) + line(m.away.name, r?.awayPoints, r?.homePoints);
+}
+const matchRow = (e, m, { caption, isMine } = {}) => rowButton('matchCard', `${e.id}/${m.id}/result`, `${caption ? `<p class="sub soft">${caption}</p>` : ''}${matchPoints(e, m)}${store.result(e, m) ? '' : `<p class="sub soft">${esc(store.missing(e, m))}</p>`}${store.correctionsIn(e, inMatch(m)).length ? `<p class="label adjusted">${pencil(16)}Score adjusted</p>` : ''}`, isMine);
+const scoreRow = (e, r, caption) => rowButton('golferWeek', `${e.id}/${r.id}`, `<div class="ranked"><b>${r.place}</b><div><p class="semi">${esc(store.player(r.id).name)}</p>${store.isSubstitute(e, r.id) ? '<p class="sub medium">Substitute</p>' : ''}<p class="sub soft">${caption}</p>${store.adjustment(e, r.id) ? `<p class="sub medium">${store.adjustment(e, r.id)}</p>` : ''}</div><b class="t2">${r.net}<span class="hide"> net</span></b></div>`, r.id === store.userID);
+
+/** Matches that still need a new day. They stay listed on the current week until they are played. */
+function makeups(e, team) {
+  const open = store.postponed.filter(p => (e.id === store.currentWeek.id || e.id === p.event.id) && (!team || [p.matchup.home.id, p.matchup.away.id].includes(team.id)));
+  return open.length ? listCard('Schedule Makeup', open.map(p => rowButton('makeup', p.matchup.id, `<p class="semi">${p.matchup.home.name} vs. ${p.matchup.away.name}</p><p class="sub soft flagged">${badge('Reschedule', 'warn')}From ${p.event.name}, ${monthDay(p.event.date)}</p>`))) : '';
 }
 
-const seasonBoard = () => `<p>Teams are ranked by points. A match is worth up to 3 points: 1 for each golfer who wins more holes than their opponent, and 1 for the team that wins more holes in all. A tie is worth half a point each.</p>
-  ${store.standings.map(r => `<div class="card place"><b class="t1">${r.place}</b><div><b class="t3">${r.team.name}</b><p class="soft">${r.record}</p>${store.adjustments(r.team).map(t => `<p class="semi">${t}</p>`).join('')}</div><div class="points"><b class="t1">${pointsLabel(r.points)}</b><p class="callout">${r.points > 0 && r.points <= 1 ? 'point' : 'points'}</p></div></div>`).join('')}`;
+/** This golfer's own team: where it stands, the week's match, and everything it has played so far. */
+function teamBoard(team, e) {
+  const isFuture = store.isStillToCome(e), isNow = e.id === store.currentWeek.id, mine = store.matchup(e), m = store.matchupOf(team, e);
+  const isPostponed = store.postponed.some(p => p.matchup.id === m.id);
+  // With a substitute playing, there is nothing here for this golfer to score.
+  const match = mine ? (isPostponed ? '' : matchupCard(e, mine))
+    : `${store.substituteFor(store.userID) ? card(label(info(20), `${store.player(store.substituteFor(store.userID)).name} is playing for you this week`)) : ''}${store.result(e, m) ? '' : listCard("Your Team's Match", [matchRow(e, m)])}`;
+  if (isFuture) return match;
+  const weeks = store.weeksThrough(e);
+  // This week's match has its own card above until its scores are in.
+  const matches = weeks.map(w => [w, store.matchupOf(team, w)]).filter(([w, x]) => w.id !== store.currentWeek.id || store.result(w, x));
+  const scores = weeks.flatMap(w => store.leaderboard(w).filter(r => store.golfersOf(team, w).includes(r.id)).map(r => scoreRow(w, r, `${w.name} • ${r.gross} strokes`)));
+  return `${standingBanner(store.standingsThrough(e).find(r => r.team.id === team.id), isNow ? 'Current Standing' : `Standing after ${e.name}`)}${match}${makeups(e, team)}
+    ${matches.length ? listCard('Match Results', matches.map(([w, x]) => matchRow(w, x, { caption: `${w.name.toUpperCase()} • ${holesLabel(w)}` }))) : ''}
+    ${scores.length ? listCard('Individual Results', scores, 'Net score is on the right: strokes minus handicap.') : ''}`;
+}
+
+/** The whole league's week. */
+function resultsBoard(e) {
+  if (store.isStillToCome(e)) return listCard('Matches', e.matchups.map(m => `<p class="list-row">${m.home.name} vs. ${m.away.name}</p>`), `${holesLabel(e)} at ${e.course.name}`);
+  const rows = store.leaderboard(e), team = store.myTeam;
+  return `${makeups(e)}${listCard('Match Results', e.matchups.map(m => matchRow(e, m, { isMine: !!team && [m.home.id, m.away.id].includes(team.id) })))}
+    ${rows.length ? listCard('Individual Results', rows.map(r => scoreRow(e, r, `${r.gross} strokes, ${r.handicap} handicap`)), 'Net score is on the right: strokes minus handicap. Lowest wins.') : card('<p>No scores have been submitted yet.</p>')}`;
+}
+
+const standingsBoard = () => listCard('Team Standings', store.standings.map(r => rowButton('teamSeason', r.team.id, `<div class="ranked"><b>${r.label}</b><div><p class="semi">${r.team.name}</p><p class="sub soft">${r.record}</p>${store.adjustments(r.team).map(t => `<p class="sub medium">${t}</p>`).join('')}</div><div class="points"><b class="t2">${pointsLabel(r.points)}</b><p class="sub soft">${r.points > 0 && r.points <= 1 ? 'Point' : 'Points'}</p></div></div>`, r.team.id === store.myTeam?.id)), `Through ${store.currentWeek.name}. Tap a team to see every week.`);
+
+// MARK: League sheets
+
+const factRows = facts => facts.map(([name, value]) => `<p class="fact list-row">${name}<b>${esc(value)}</b></p>`);
+
+/** Everything about one golfer's round in one week. */
+function golferWeek(e, id) {
+  const golfer = store.player(id), board = store.leaderboard(e), row = board.find(r => r.id === id), m = store.matchup(e, id), other = store.opponent(e, id);
+  const line = store.result(e, m)?.lines.find(l => l.home === id || l.away === id), outcomes = store.outcomes(e, id), holes = what => outcomes.filter(o => o === what).length;
+  const team = (m.home.playerIDs.includes(id) ? m.home : m.away).name, pars = parsFor(e, golfer), over = store.card(e, id).strokes.map((x, i) => x - pars[i]), count = test => over.filter(test).length;
+  const changes = store.correctionsIn(e, [id]);
+  return `<div class="person">${avatar(id, 40)}<div><h2>${esc(golfer.name)}</h2><p class="sub soft">${store.isSubstitute(e, id) ? `Substitute for ${team}` : team}</p><p class="sub soft">${longDay(e.date)} • ${holesLabel(e)}</p></div></div>
+    ${listCard('Score', factRows([['Place', `${row.place} of ${board.length}`], ['Strokes', `${row.gross} (${toPar(row.gross, parFor(e, golfer))})`], ['Handicap strokes', `−${row.handicap}`], ['Net score', row.net]]))}
+    ${listCard(`Match against ${store.player(other).name}`, factRows([['Holes won', holes('won')], ['Holes lost', holes('lost')], ['Holes tied', holes('tied')], ['Points for the team', line ? pointsLabel(line.home === id ? line.homePoints : line.awayPoints) : 'Waiting']]), line ? store.explain(m, line) : store.missing(e, m))}
+    <section class="list"><h2>Scorecard</h2><div class="card">${scoreTable(e, m, id)}</div></section>
+    ${listCard('Hole by Hole', factRows([['Birdies or better', count(x => x < 0)], ['Pars', count(x => x === 0)], ['Bogeys', count(x => x === 1)], ['Double bogeys or more', count(x => x > 1)]]))}
+    ${changes.length ? listCard('* Changed by the League Director', changes.map(c => `<div class="list-row">${correctionDetails(c)}</div>`)) : ''}`;
+}
+
+/** A team's season so far, one week at a time. */
+function teamSeason(team) {
+  const standing = store.standings.find(r => r.team.id === team.id);
+  return `${standingBanner(standing, `${plural(standing.points)}, ${standing.record}`)}${listCard('Every Week', store.weeksThrough(store.currentWeek).map(w => {
+    const m = store.matchupOf(team, w), isHome = m.home.id === team.id, r = store.result(w, m), board = store.leaderboard(w);
+    const [ours, theirs] = r ? (isHome ? [r.homePoints, r.awayPoints] : [r.awayPoints, r.homePoints]) : [];
+    return `<div class="list-row week-row"><p class="sub soft">${w.name.toUpperCase()} • ${monthDay(w.date)}</p><p class="team won"><span>vs. ${(isHome ? m.away : m.home).name}</span>${r ? `<b>${ours > theirs ? 'Won' : ours < theirs ? 'Lost' : 'Tied'} ${pointsLabel(ours)} to ${pointsLabel(theirs)}</b>` : ''}</p>${r ? '' : `<p>${esc(store.missing(w, m))}</p>`}
+      ${store.golfersOf(team, w).map(id => [id, board.find(b => b.id === id)]).filter(([, b]) => b).map(([id, b]) => `<p class="team sub"><span>${esc(store.player(id).name)}${store.isSubstitute(w, id) ? ' (substitute)' : ''}</span><span class="soft">${b.gross} strokes, ${b.net} net</span></p>${store.adjustment(w, id) ? `<p class="sub medium">${store.adjustment(w, id)}</p>` : ''}`).join('')}</div>`;
+  }))}`;
+}
+
+/** A postponed match: what happened and what to do about it. */
+function makeup(id) {
+  const { event: e, matchup: m, reason } = store.postponed.find(p => p.matchup.id === id), names = pairings(m).map(p => `${first(p.home)} and ${first(p.away)}`);
+  return `<div>${badge('Reschedule', 'warn')}</div><h2>${m.home.name} vs. ${m.away.name}</h2><p>${reason}</p>
+    ${listCard('The Match', factRows([['First planned for', `${e.name}, ${monthDay(e.date)}`], ['Holes', holesLabel(e)], ['New day', 'Not picked yet'], ['A players', names[0]], ['B players', names[1]]]))}
+    <p>The two teams agree on a new day, then tell ${league.director}, the league director. Neither team gets points until the match is played.</p>
+    ${inMatch(m).includes(store.userID) ? button(`Message ${league.director}`, 'contact', 'Schedule a makeup') : ''}`;
+}
+
+function contact(s) {
+  if (s.step === 'sent') return `<div class="t2 label">${check(24)}<span>Your message is ready</span></div><p>The finished app will send it to ${league.director} by ${league.contact}. This is a demo, so nothing was sent.</p>${card(`<p class="message">${esc(s.message)}</p>`)}${button('Done', 'back')}`;
+  return `<p>Your message goes to ${league.director}, the league director, by ${league.contact}.</p><h2 class="headline">What is it about?</h2>${choices('contactTopic', s.topic, Object.keys(contactTopics).map(t => [t, t]), 1)}
+    ${s.topic ? `<h2 class="headline">Your message</h2><textarea class="card find" id="message" rows="6" aria-label="Your message">${esc(s.message)}</textarea>${button('Send', 'sendMessage', '', { off: !s.message.trim() })}` : ''}`;
+}
+/** Starts the message, but never replaces words the golfer typed. */
+function startMessage(s, topic) {
+  s.topic = topic;
+  if (s.message !== s.filledIn) return;
+  s.message = s.filledIn = `Hi ${league.director.split(' ')[0]}, this is ${store.me.name}. ${contactTopics[topic](store.season[state.week].name)}`;
+}
 
 function leaderboard(e, ranking) {
   const rows = store.leaderboard(e, ranking), isNet = ranking === 'net';
@@ -523,9 +611,9 @@ function review(s) {
 
 // MARK: Sheets
 
-function scorecard(s) {
-  const e = s.event, m = store.matchup(e, s.ids[0]), holes = holesOf(e), all = store.correctionsIn(e, inMatch(m));
-  const named = id => `${esc(first(id))} (${store.index(id).toFixed(1)})`, strokes = n => (n === 1 ? '1 Stroke' : `${n} Strokes`);
+/** Hole by hole scores for a whole match, or for one golfer and their opponent. */
+function scoreTable(e, m, golfer) {
+  const holes = holesOf(e), pairs = pairings(m).filter(p => !golfer || p.home === golfer || p.away === golfer), strokes = n => (n === 1 ? '1 Stroke' : `${n} Strokes`);
   const total = list => list.reduce((a, b) => a + b, 0);
   const line = (title, values, end, extra = '') => `<div class="line ${extra}"><span>${title}</span>${values.map(v => `<span>${v}</span>`).join('')}<b>${end}</b></div>`;
   const parLines = tees => {
@@ -542,17 +630,33 @@ function scorecard(s) {
     return `<div role="img" aria-label="${esc(first(id))}: ${spoken}">${line(esc(first(id)), cells, saved.length ? `${total(saved)}${changed.length ? '*' : ''}` : '', 'scores')}</div>`;
   };
   const teesOf = p => [...new Set([store.player(p.home).tees, store.player(p.away).tees])];
-  return `<h2 class="card-title">${m.home.name} vs. ${m.away.name}</h2>
+  return `<div class="table">${line('HOLE', holes.map(h => h.number), 'Total', 'head')}${pairs.map((p, i) => `<div class="match">${teesOf(p).filter(t => !(i && teesOf(pairs[i - 1]).includes(t))).map(parLines).join('')}${scores(p.home)}${scores(p.away)}</div>`).join('')}</div>`;
+}
+
+function scorecard(s) {
+  const e = s.event, m = store.matchup(e, s.ids[0]), all = store.correctionsIn(e, inMatch(m)), r = s.showsResult && store.result(e, m);
+  const named = id => `${esc(first(id))} (${store.index(id).toFixed(1)})`, total = list => list.reduce((a, b) => a + b, 0);
+  return `<div class="center"><h2 class="card-title">${m.home.name} vs. ${m.away.name}</h2>${s.showsResult ? `<p class="sub">${longDay(e.date)} • ${holesLabel(e)}</p>` : ''}</div>
+    ${!s.showsResult ? '' : r ? `<div>${matchPoints(e, m)}</div>` : `<p class="semi center">${esc(store.missing(e, m))}</p>`}
     <div class="versus"><b>${m.home.name}</b><b>${m.away.name}</b>${pairings(m).map(({ home, away }) => {
     const h = total(store.strokesReceived(e, home)), a = total(store.strokesReceived(e, away));
     return `<span class="named">${named(home)}${strokeDots(home, h)}</span><span class="named">${strokeDots(away, a)}${named(away)}</span>`;
   }).join('')}</div>
-    <div class="table">${line('HOLE', holes.map(h => h.number), 'Total', 'head')}${pairings(m).map((p, i, pairs) => `<div class="match">${teesOf(p).filter(t => !(i && teesOf(pairs[i - 1]).includes(t))).map(parLines).join('')}${scores(p.home)}${scores(p.away)}</div>`).join('')}</div>${all.length ? `<div class="changes"><h3>* Changed by the league director</h3>${all.map(correctionDetails).join('')}</div>` : ''}`;
+    ${scoreTable(e, m)}${r ? `<div class="how"><h3>How the points were won</h3>${r.lines.map(l => `<p>${esc(store.explain(m, l))}</p>`).join('')}${store.strokeNotes(e, m).map(n => `<p class="soft">${esc(n)}</p>`).join('')}</div>` : ''}${all.length ? `<div class="changes"><h3>* Changed by the league director</h3>${all.map(correctionDetails).join('')}</div>` : ''}`;
 }
 
 /** Each sheet: its title, the button that closes it, and what it shows. */
 const sheets = {
-  scorecard: ({ session }) => ({ title: 'Scorecard', left: 'x', cls: 'white', body: scorecard(session) }),
+  golferWeek: ({ event, id }) => ({ title: event.name, left: 'x', body: golferWeek(event, id) }),
+  teamSeason: ({ id }) => { const team = teams.find(t => t.id === id); return { title: team.name, left: 'x', body: teamSeason(team) }; },
+  makeup: ({ id }) => ({ title: 'Schedule Makeup', left: 'x', body: makeup(id) }),
+  leagueRules: () => ({
+    title: 'League Rules', left: 'x',
+    body: `${label(info(18), 'Sample rules. Your league director will add the real ones.', 'small')}${listCard('Local Rules', localRules.map(([title, text]) => `<div class="list-row rule"><h3>${title}</h3><p>${text}</p></div>`))}
+      <p>For everything else, play by the USGA Rules of Golf.</p><a class="link-out" href="https://www.usga.org/rules-hub.html" target="_blank" rel="noopener">USGA Rules of Golf${icon('out', 20, 2)}</a>`,
+  }),
+  contact: sheet => ({ title: 'Contact League', left: 'x', body: contact(sheet) }),
+  scorecard: ({ session }) => ({ title: session.showsResult ? session.event.name : 'Scorecard', left: 'x', cls: 'white', body: scorecard(session) }),
   stop: () => ({
     title: 'Stop scoring?', large: true, cls: 'stop',
     body: `<p class="t3">Finish later keeps every score. You can pick up at the same hole.</p>${button('Keep Scoring', 'back')}${button('Finish Later', 'finishLater', '', { plain: true })}<button class="erase" ${act('deleteScores')}>Delete These Scores</button>`,
@@ -805,7 +909,17 @@ const actions = {
   details: id => openSheet({ name: 'details', event: eventByID(id) }),
   rules: () => openSheet({ name: 'rules', event: session().event ?? eventByID(session().id) }),
   scorecard: () => openSheet({ name: 'scorecard', session: session() }),
-  matchCard: () => openSheet({ name: 'scorecard', session: { event: store.currentWeek, ids: [store.userID] } }),
+  matchCard: v => {
+    const [id, matchup, shows] = v.split('/'), event = store.weeks.find(w => w.id === id), m = event.matchups.find(x => x.id === matchup);
+    openSheet({ name: 'scorecard', session: { event, ids: inMatch(m), showsResult: !!shows || !!store.result(event, m) } });
+  },
+  golferWeek: v => { const [week, id] = v.split('/'); openSheet({ name: 'golferWeek', event: store.weeks.find(w => w.id === week), id }); },
+  teamSeason: id => openSheet({ name: 'teamSeason', id }),
+  makeup: id => openSheet({ name: 'makeup', id }),
+  leagueRules: () => openSheet({ name: 'leagueRules' }),
+  contact: topic => { const s = { name: 'contact', step: 'write', message: '', filledIn: '' }; if (topic) startMessage(s, topic); openSheet(s); },
+  contactTopic: topic => startMessage(state.sheet, topic),
+  sendMessage: () => { state.sheet.step = 'sent'; },
   profile: id => { if (id !== store.profile?.id) start(new Store(id, { storage })); else state.sheet = null; },
   startOver: () => {
     const name = store.me.firstName;
@@ -851,6 +965,7 @@ app.addEventListener('click', event => {
 app.addEventListener('input', ({ target }) => {
   if (target.id === 'search') { Object.assign(state.search, { query: target.value, isTyping: true }); drawSearch(); }
   if (target.id === 'find') { state.find = target.value; $('#found').innerHTML = playerRows(); }
+  if (target.id === 'message') { state.sheet.message = target.value; $('[data-a="sendMessage"]').disabled = !target.value.trim(); }
   if (target.id === 'code') { state.sheet.code = target.value; $('#code-go').disabled = !target.value.trim(); $('#code-problem').textContent = ''; }
 });
 app.addEventListener('focusin', ({ target }) => { if (target.id === 'search' && state.search) { state.search.isTyping = true; drawSearch(); } });

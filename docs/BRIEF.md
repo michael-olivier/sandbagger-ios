@@ -10,7 +10,7 @@
 3. **Everyday golfers** who want one app for their own rounds and rounds with friends. (Hidden for now: the prototype covers league and tournament play only.)
 
 ## What must be better than Golf Genius
-- Finding things: four fixed tabs (Home, League, Tournaments, Settings) and a separate Search button. Home greets you, shows your handicap, last round and next round, then what is coming up: the nearest event with one button to start, resume or read about it, and smaller cards for the rest. Scores open on the day of the round. League and Tournaments each hold their own results and rules. Search opens over the current page and suggests players, teams and tournaments as you type.
+- Finding things: four fixed tabs (Home, League, Tournaments, Settings) and a separate Search button. Home greets you, shows your handicap, last round and next round, then what is coming up: the nearest event with one button to start, resume or read about it, and smaller cards for the rest. Scores open on the day of the round. League shows your team, the whole league's results week by week, and the standings; tapping a match, golfer or team explains the numbers. League Rules and Contact League are at the bottom. Tournaments holds its own leaders, players and rules. Search opens over the current page and suggests players, teams and tournaments as you type.
 - Plain language: every score and point can be explained in a sentence.
 - Suggested scoring: every hole starts at par, then tap up or down.
 - Built for outdoors: high contrast, very large buttons, readable in bright or low sun.

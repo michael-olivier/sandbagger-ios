@@ -62,6 +62,8 @@ extension Color {
     /// The golfer using the phone, or whatever is chosen, in a list.
     static let brandHighlight = successFill
     static let pageBackground = neutral100
+    /// First, second and third place. Not in Figma's palette yet.
+    static let gold = Color(hex: 0xC2921A), silver = Color(hex: 0x87919A), bronze = Color(hex: 0xB9733A)
     static let outline = neutral200
     /// Details and hints. Darker than the gray on the Figma cards, which is too faint to read in the sun.
     static let softText = quietText
@@ -71,6 +73,8 @@ extension Color {
 /// Body 1 is 18 in Figma, which looked big on a phone, so here it is 16 and stands out by weight. Figma's headings (60, 48 and 40) are sized for a big screen, so these are smaller, down to the 24 on its cards.
 /// Every style grows with the text size chosen in iOS Settings.
 extension Font {
+    /// The title at the top of each tab.
+    static let pageTitle = inter(32, .bold, .largeTitle)
     static let heading1 = inter(34, .bold, .largeTitle)
     static let heading2 = inter(28, .bold, .title)
     static let heading3 = inter(24, .semibold, .title2)
@@ -105,7 +109,7 @@ extension Font {
             return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: size))
         }
         let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [.font: font(34, .bold, .largeTitle), .foregroundColor: UIColor(Color.neutral900)]
+        bar.largeTitleTextAttributes = [.font: font(32, .bold, .largeTitle), .foregroundColor: UIColor(Color.neutral900)]
         bar.titleTextAttributes = [.font: font(16, .semibold, .headline), .foregroundColor: UIColor(Color.neutral900)]
     }()
 }
@@ -140,6 +144,7 @@ struct SmallButtonStyle: ButtonStyle {
     var isPrimary = true
     /// Fills the row, or is only as wide as its words.
     var isWide = true
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -149,6 +154,7 @@ struct SmallButtonStyle: ButtonStyle {
             .padding(.vertical, 6)
             .frame(maxWidth: isWide ? .infinity : nil, minHeight: 32)
             .buttonSurface(isPrimary: isPrimary, isPressed: configuration.isPressed)
+            .opacity(isEnabled ? 1 : 0.4)
             .padding(.vertical, Self.extraReach)
             .contentShape(.rect)
     }
@@ -227,6 +233,88 @@ struct ChoicePicker<Value: Hashable>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+    }
+}
+
+/// Two or three views of the same page, in one box. For larger sets of choices use `ChoicePicker`.
+struct TabStrip<Value: Hashable>: View {
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        // The largest text sizes need a full row each.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
+            ForEach(options, id: \.value) { option in
+                let isSelected = option.value == selection
+                Button { selection = option.value } label: {
+                    Text(option.title)
+                        .font(.body2Medium)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .foregroundStyle(isSelected ? .white : Color.neutral900)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(isSelected ? Color.brandGreen : .clear, in: .rect(cornerRadius: 6))
+                        .padding(4)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .cardSurface(cornerRadius: 8)
+    }
+}
+
+/// A titled list on one card, with a line between the rows.
+struct ListCard<Item: Identifiable, Row: View>: View {
+    let title: String
+    var note: String?
+    let items: [Item]
+    @ViewBuilder let row: (Item) -> Row
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body2Bold).accessibilityAddTraits(.isHeader)
+                if let note { Text(note).font(.caption).foregroundStyle(.softText) }
+            }
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    if item.id != items.first?.id { Divider().padding(.horizontal, 16) }
+                    row(item)
+                }
+            }
+            .background(.white)
+            .clipShape(.rect(cornerRadius: 24))
+            .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(Color.outline) }
+        }
+        .padding(.top, 8)
+    }
+}
+
+extension View {
+    /// The space around one row of a `ListCard`.
+    func listRow() -> some View {
+        padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+    }
+}
+
+/// A row that opens something, with an arrow to say so.
+struct RowButtonStyle: ButtonStyle {
+    /// The golfer using the phone.
+    var isMine = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.captionMedium).foregroundStyle(.softText).accessibilityHidden(true)
+        }
+        .listRow()
+        .background(configuration.isPressed ? Color.neutral200 : isMine ? .brandHighlight : .white)
+        .contentShape(.rect)
     }
 }
 

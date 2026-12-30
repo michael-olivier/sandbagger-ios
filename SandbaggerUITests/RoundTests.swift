@@ -94,8 +94,7 @@ final class RoundTests: XCTestCase {
         capture(app, "home-after-league")
 
         app.tabBars.buttons["League"].tap()
-        XCTAssertTrue(app.staticTexts["Team matches"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Waiting for scores from Michael, Sarah, Carlos, and Megan"].exists)
+        XCTAssertTrue(app.staticTexts["Match Results"].waitForExistence(timeout: 5))
         // The match card stays, now with the final result and the scorecard.
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Complete'")).firstMatch.exists)
         XCTAssertFalse(app.buttons["Resume Scoring, Week 4"].exists)
@@ -104,9 +103,17 @@ final class RoundTests: XCTestCase {
         XCTAssertTrue(michael.waitForExistence(timeout: 5))
         app.buttons["Close"].tap()
         XCTAssertTrue(michael.waitForNonExistence(timeout: 5))
-        app.staticTexts["How the points were won"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Carlos won 3 holes and Michael won 1. 1 point."].waitForExistence(timeout: 5))
+        // Tapping the match in the results explains the points.
+        let result = row(app, "WEEK 4 \u{2022} Front 9")
+        for _ in 0..<4 where !result.isHittable { app.swipeUp() }
+        result.tap()
+        let points = app.staticTexts["Carlos won 3 holes and Michael won 1. 1 point."]
+        XCTAssertTrue(points.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
         capture(app, "week")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(points.waitForNonExistence(timeout: 5))
+        for _ in 0..<6 where !app.buttons["Standings"].isHittable { app.swipeDown() }
         app.buttons["Standings"].tap()
         XCTAssertTrue(app.staticTexts["Aces"].exists || app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Aces'")).count > 0)
         capture(app, "standings")
@@ -125,7 +132,7 @@ final class RoundTests: XCTestCase {
         // Search slides the tabs aside to make room for the field. The page behind stays as it was.
         app.tabBars.buttons["League"].tap()
         app.buttons["Standings"].tap()
-        let standings = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Teams are ranked'")).firstMatch
+        let standings = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Through Week 4'")).firstMatch
         XCTAssertTrue(standings.waitForExistence(timeout: 5))
         let before = standings.frame
         app.tabBars.buttons["Search"].tap()
@@ -492,15 +499,17 @@ final class RoundTests: XCTestCase {
         XCTAssertTrue(app.buttons["Start Round, Week 4"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["OK, Got It"].exists) // not Michael's match
         app.tabBars.buttons["League"].tap()
+        app.buttons["Results"].tap()
         app.buttons["Previous week"].tap()
-        let changed = app.descendants(matching: .any)["Score adjusted: see what changed"].firstMatch
+        let changed = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Score adjusted'")).firstMatch
         XCTAssertTrue(changed.waitForExistence(timeout: 5))
         for _ in 0..<3 where !changed.isHittable { app.swipeUp() }
-        app.swipeUp(velocity: .slow)
         changed.tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'changed James Park'")).firstMatch.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
         capture(app, "adjusted-match")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Close"].waitForNonExistence(timeout: 5))
         for _ in 0..<8 where !app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Adjusted, was'")).firstMatch.isHittable { app.swipeUp() }
         capture(app, "adjusted-leaders")
         for _ in 0..<8 where !app.buttons["Standings"].isHittable { app.swipeDown() }
@@ -544,6 +553,178 @@ final class RoundTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Player and Director'")).firstMatch.waitForExistence(timeout: 5)
             || app.otherElements.matching(NSPredicate(format: "label CONTAINS 'Player and Director'")).firstMatch.exists)
         capture(app, "settings-both")
+    }
+
+    @MainActor func testYourTeamAndItsSheets() {
+        let app = launch("-skipSplash")
+        app.tabBars.buttons["League"].tap()
+        XCTAssertTrue(app.staticTexts["Sandbagger League"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Current Standing'")).firstMatch.exists)
+        capture(app, "team")
+        // The rained out match can be read about, and starts a message to the director.
+        let makeup = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Reschedule'")).firstMatch
+        show(app, makeup)
+        makeup.tap()
+        XCTAssertTrue(app.buttons["Message Pat Morgan"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "makeup")
+        app.buttons["Message Pat Morgan"].tap()
+        XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "contact-makeup")
+        close(app)
+
+        // Results newest first, then every score by both golfers.
+        let match = row(app, "WEEK 3 \u{2022} Front 9"), older = row(app, "WEEK 2 \u{2022} Front 9"), score = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Michael Olivier, Week 3'")).firstMatch
+        show(app, match)
+        XCTAssertLessThan(match.frame.minY, older.frame.minY)
+        capture(app, "team-2")
+        match.tap()
+        XCTAssertTrue(app.staticTexts["How the points were won"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "match-sheet")
+        close(app)
+        show(app, score)
+        capture(app, "team-3")
+        score.tap()
+        XCTAssertTrue(app.staticTexts["Hole by Hole"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Aces"].exists)
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "golfer-sheet")
+        app.swipeUp()
+        capture(app, "golfer-sheet-2")
+        close(app)
+
+        // Weeks still to come show the match and nothing else.
+        for _ in 0..<8 where !app.buttons["Next week"].isHittable { app.swipeDown() }
+        app.buttons["Next week"].tap()
+        XCTAssertTrue(app.staticTexts["You can enter scores on the day of the round"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Start Round, Week 5"].isEnabled)
+        XCTAssertFalse(app.staticTexts["Match Results"].exists || app.staticTexts["Individual Results"].exists)
+        capture(app, "team-future")
+        for _ in 0..<2 { app.buttons["Next week"].tap() }
+        XCTAssertFalse(app.buttons["Next week"].isEnabled)
+        for _ in 0..<6 { app.buttons["Previous week"].tap() }
+        XCTAssertFalse(app.buttons["Previous week"].isEnabled)
+        XCTAssertFalse(app.buttons["Start Round, Week 1"].exists) // rained out
+        capture(app, "team-week1")
+    }
+
+    @MainActor func testResultsStandingsRulesAndContact() {
+        let app = launch("-skipSplash", "-demoProfile", "leagueOnly")
+        app.tabBars.buttons["League"].tap()
+        app.buttons["Results"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'No scores submitted yet'")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Previous week"].tap()
+        capture(app, "results")
+        let winner = row(app, "T1")
+        show(app, winner)
+        capture(app, "results-2")
+        winner.tap()
+        XCTAssertTrue(app.staticTexts["Hole by Hole"].waitForExistence(timeout: 5))
+        close(app)
+        for _ in 0..<8 where !app.buttons["Next week"].isHittable { app.swipeDown() }
+        for _ in 0..<2 { app.buttons["Next week"].tap() }
+        XCTAssertTrue(app.staticTexts["Matches"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Individual Results"].exists)
+        capture(app, "results-future")
+
+        app.buttons["Standings"].tap()
+        let aces = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Aces'")).firstMatch
+        XCTAssertTrue(aces.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Next week"].exists)
+        aces.tap()
+        XCTAssertTrue(app.staticTexts["Every Week"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "team-sheet")
+        close(app)
+
+        show(app, app.buttons["League Rules"])
+        capture(app, "standings-end")
+        app.buttons["League Rules"].tap()
+        XCTAssertTrue(app.staticTexts["Local Rules"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "league-rules")
+        let link = app.descendants(matching: .any)["USGA Rules of Golf"].firstMatch
+        for _ in 0..<4 where !link.isHittable { app.swipeUp() }
+        XCTAssertTrue(link.isHittable)
+        capture(app, "league-rules-2")
+        close(app)
+
+        // Picking a subject starts the message. Words the golfer added are kept.
+        app.buttons["Contact League"].tap()
+        let score = app.buttons["Update a score"], message = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {49, 52}")).firstMatch // a text field or view
+        XCTAssertTrue(score.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Send"].exists)
+        score.tap()
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue((message.value as? String ?? "").hasPrefix("Hi Pat, this is Tom Bradley. A score needs to be updated."))
+        app.buttons["Something else"].tap()
+        XCTAssertFalse((message.value as? String ?? "").contains("A score needs"))
+        message.tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("Thanks")
+        XCTAssertTrue((message.value as? String ?? "").hasSuffix("Tom Bradley. Thanks"))
+        capture(app, "contact")
+        app.buttons["Report a conflict"].tap()
+        XCTAssertTrue((message.value as? String ?? "").contains("Thanks"))
+        for _ in 0..<3 where !app.buttons["Send"].isHittable { app.swipeUp() }
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["The finished app will send it to Pat Morgan by text message. This is a demo, so nothing was sent."].waitForExistence(timeout: 5))
+        capture(app, "contact-sent")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 5))
+    }
+
+    /// Pat directs without playing: no team of their own, and nobody else to write to.
+    @MainActor func testLargeTextKeepsLeagueUsable() {
+        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        let app = launch("-skipSplash", "-demoProfile", "director", large[0], large[1])
+        app.tabBars.buttons["League"].tap()
+        XCTAssertTrue(app.buttons["Results"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Your Team"].exists)
+        app.buttons["Previous week"].tap()
+        capture(app, "large-results")
+        app.swipeUp()
+        capture(app, "large-results-2")
+        show(app, app.buttons["League Rules"], swipes: 25)
+        XCTAssertFalse(app.buttons["Contact League"].exists)
+        capture(app, "large-results-end")
+        app.terminate()
+
+        let mine = launch("-skipSplash", large[0], large[1])
+        mine.tabBars.buttons["League"].tap()
+        XCTAssertTrue(mine.buttons["Standings"].waitForExistence(timeout: 5))
+        mine.swipeUp()
+        capture(mine, "large-team")
+        let match = row(mine, "WEEK 3 \u{2022} Front 9")
+        show(mine, match)
+        capture(mine, "large-team-2")
+        match.tap()
+        XCTAssertTrue(mine.staticTexts["How the points were won"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(mine, "large-match-sheet")
+        close(mine)
+        for _ in 0..<12 where !mine.buttons["Standings"].isHittable { mine.swipeDown() }
+        mine.buttons["Standings"].tap()
+        capture(mine, "large-standings")
+        let aces = mine.buttons.matching(NSPredicate(format: "label CONTAINS 'Aces'")).firstMatch
+        show(mine, aces)
+        aces.tap()
+        XCTAssertTrue(mine.staticTexts["Every Week"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        capture(mine, "large-team-sheet")
+    }
+
+    /// Scrolls until something is clear of the tab bar.
+    @MainActor private func show(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8) {
+        XCTAssertTrue(element.waitForExistence(timeout: 5))
+        for _ in 0..<swipes where !element.isHittable || element.frame.maxY > app.frame.height * 0.86 { app.swipeUp(velocity: .slow) }
+    }
+
+    @MainActor private func close(_ app: XCUIApplication) {
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Close"].waitForNonExistence(timeout: 5))
     }
 
     @MainActor func testUpcomingEvents() {
@@ -824,7 +1005,7 @@ final class RoundTests: XCTestCase {
         app.tabBars.buttons["League"].tap()
         capture(app, "large-league")
         let manage = app.buttons["Manage League"]
-        for _ in 0..<4 where !manage.isHittable { app.swipeUp() }
+        XCTAssertTrue(manage.isHittable)
         manage.tap()
         XCTAssertTrue(row(app, "Join Requests").waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)

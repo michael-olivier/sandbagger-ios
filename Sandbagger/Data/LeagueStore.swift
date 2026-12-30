@@ -413,8 +413,11 @@ final class LeagueStore {
         }
     }
 
-    var standings: [Scoring.Standing] {
-        Scoring.standings(teams: teams, results: weeks.flatMap { week in
+    var standings: [Scoring.Standing] { standings(through: currentWeek) }
+
+    /// How the teams stood once this week was played.
+    func standings(through last: Event) -> [Scoring.Standing] {
+        Scoring.standings(teams: teams, results: weeks.filter { $0.date <= last.date }.flatMap { week in
             week.matchups.compactMap { matchup in self.result(of: matchup, in: week).map { (matchup, $0) } }
         })
     }

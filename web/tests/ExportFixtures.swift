@@ -11,13 +11,17 @@ import Foundation
         "nextRound": store.nextRound?.id ?? "",
         "lastRound": store.lastRound?.score ?? 0,
         "players": store.players.map(\.id),
-        "standings": store.standings.map { "\($0.place) \($0.team.name) \(Scoring.pointsLabel($0.points)) \($0.record)" },
+        "standings": store.standings.map { "\($0.placeLabel) \($0.team.name) \(Scoring.pointsLabel($0.points)) \($0.record)" },
         "net": events.map { board($0, .net) }, "gross": events.map { board($0, .gross) },
     ]
     out["results"] = store.weeks.flatMap { week in week.matchups.map { m in
         store.result(of: m, in: week).map { $0.lines.map { "\($0.homeScore)-\($0.awayScore)" }.joined(separator: " ")
             + " \(Scoring.pointsLabel($0.homePoints))-\(Scoring.pointsLabel($0.awayPoints))" } ?? "waiting"
     } }
+    out["explained"] = store.weeks.flatMap { week in week.matchups.flatMap { m in
+        store.result(of: m, in: week)?.lines.map { store.explain($0, in: m) } ?? [store.missing(from: m, in: week)]
+    } }
+    out["standingsByWeek"] = store.weeks.map { store.standings(through: $0).map { "\($0.placeTitle) \($0.team.name)" } }
     out["notes"] = all.flatMap { e in e.matchups.flatMap { store.strokeNotes(for: $0, in: e) } }
     out["outcomes"] = store.weeks.flatMap { e in e.playerIDs.map { id in
         store.outcomes(for: id, in: e).map { "\($0)" }.joined(separator: " ") } }

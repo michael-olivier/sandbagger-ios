@@ -83,6 +83,18 @@ enum Scoring {
         return whole == 0 ? "½" : "\(whole)½"
     }
 
+    /// "1st", "2nd", "11th".
+    static func ordinal(_ number: Int) -> String {
+        let isTeen = 11...13 ~= number % 100
+        return "\(number)" + (isTeen ? "th" : [1: "st", 2: "nd", 3: "rd"][number % 10] ?? "th")
+    }
+
+    /// How many holes a golfer played under par, at par, 1 over, and 2 or more over.
+    static func tally(_ strokes: [Int], pars: [Int]) -> (under: Int, par: Int, bogey: Int, more: Int) {
+        let over = zip(strokes, pars).map { $0 - $1 }
+        return (over.count { $0 < 0 }, over.count { $0 == 0 }, over.count { $0 == 1 }, over.count { $0 > 1 })
+    }
+
     enum HoleOutcome: Hashable {
         case won, lost, tied
         /// Played, with no opponent's score on this phone to compare it to.
@@ -182,11 +194,15 @@ enum Scoring {
         var losses = 0
         var ties = 0
         var place = 0
+        var isTied = false
 
         var id: String { team.id }
         var record: String {
             "\(wins) won, \(losses) lost" + (ties > 0 ? ", \(ties) tied" : "")
         }
+        var placeLabel: String { isTied ? "T\(place)" : "\(place)" }
+        /// "3rd Place" or "Tied for 3rd Place".
+        var placeTitle: String { (isTied ? "Tied for " : "") + Scoring.ordinal(place) + " Place" }
     }
 
     static func standings(teams: [Team], results: [(Matchup, MatchResult)]) -> [Standing] {
@@ -206,7 +222,10 @@ enum Scoring {
             ($1.points, $1.wins, $0.team.name) < ($0.points, $0.wins, $1.team.name)
         }
         for i in rows.indices {
-            rows[i].place = (rows.firstIndex { $0.points == rows[i].points && $0.wins == rows[i].wins } ?? i) + 1
+            let isSame = { (row: Standing) in row.points == rows[i].points && row.wins == rows[i].wins }
+            let place = (rows.firstIndex(where: isSame) ?? i) + 1, isTied = rows.count(where: isSame) > 1
+            rows[i].place = place
+            rows[i].isTied = isTied
         }
         return rows
     }

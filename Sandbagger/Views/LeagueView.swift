@@ -1,18 +1,19 @@
 import SwiftUI
 
-/// Everything about the league in one place: results, standings and rules.
+/// Everything about the league in one place: this golfer's team, every result and the standings.
 struct LeagueView: View {
     /// What is open on top of the league page, such as the match being scored.
     @Binding var pages: [LeaguePage]
     let onScore: (Event) -> Void
     let onFinishScoring: () -> Void
 
-    private enum Section { case results, standings, rules }
+    private enum Section { case team, results, standings }
 
     @Environment(LeagueStore.self) private var store
-    @State private var section = Section.results
-    /// `nil` means the latest week.
+    @State private var section = Section.team
+    /// `nil` means the current week.
     @State private var week: Int?
+    @State private var sheet: LeagueSheet?
 
     private var weekIndex: Int { week ?? store.weeks.count - 1 }
 
@@ -20,31 +21,31 @@ struct LeagueView: View {
         NavigationStack(path: $pages) {
             Page {
                 if store.isInLeague {
-                    Text(store.league.name).font(.body1)
-                    if let week = store.myWeek, let matchup = week.matchup(for: store.currentUserID) {
-                        Text("Your match this week").font(.body1Bold).accessibilityAddTraits(.isHeader).padding(.bottom, -4)
-                        MatchupCard(event: week, matchup: matchup) { onScore(week) }
-                    }
-                    if store.playsInLeague, let substitute = store.substitute(for: store.currentUserID) {
-                        Label("\(substitute.name) is playing for you this week", systemImage: "info.circle.fill").font(.body2Bold).card()
-                    }
-                    if store.isDirector {
-                        NavigationLink("Manage League", value: LeaguePage.manage).buttonStyle(BigButtonStyle(isPrimary: false))
-                    }
-                    ChoicePicker(
-                        options: [(.results, "Results"), (.standings, "Standings"), (.rules, "Rules")],
-                        selection: $section, columns: 3)
-                    switch section {
-                    case .results: weekBoard
-                    case .standings: seasonBoard
-                    case .rules: RulesList(event: store.currentWeek)
-                    }
+                    leaguePage
                 } else {
                     Text("You're not in a league yet").font(.heading3)
                     JoinLeagueCards()
                 }
             }
             .navigationTitle("League")
+            .navigationBarTitleDisplayMode(store.isInLeague ? .inline : .large)
+            .toolbar {
+                if store.isInLeague {
+                    // The league's own name is the title, on the page, where a long one has room.
+                    ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+                }
+                if store.isDirector {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink(value: LeaguePage.manage) {
+                            Image("ScoreIcons/director").resizable().frame(width: 24, height: 24).foregroundStyle(.white)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.circle)
+                        .tint(.brandGreen)
+                        .accessibilityLabel("Manage League")
+                    }
+                }
+            }
             .navigationDestination(for: LeaguePage.self) { page in
                 switch page {
                 case .scoring(let event): LeagueScoringView(event: event, store: store, onExit: onFinishScoring)
@@ -60,42 +61,41 @@ struct LeagueView: View {
                 }
             }
         }
-    }
-
-    // MARK: Week
-
-    @ViewBuilder private var weekBoard: some View {
-        let event = store.weeks[weekIndex]
-        let rows = store.leaderboard(event)
-        WeekPicker(weeks: store.weeks, index: Binding { weekIndex } set: { week = $0 })
-        Text("Team matches").font(.heading3)
-        ForEach(event.matchups) { MatchCard(event: event, matchup: $0) }
-        Text("Best scores").font(.heading3)
-        LeaderboardList(rows: rows, ranking: .net, event: event)
-    }
-
-    // MARK: Season
-
-    @ViewBuilder private var seasonBoard: some View {
-        Text("Teams are ranked by points. A match is worth up to 3 points: \(store.currentWeek.format.pointsSummary) A tie is worth half a point each.")
-            .font(.body2)
-        ForEach(store.standings) { row in
-            HStack(spacing: 14) {
-                Text("\(row.place)").font(.heading2).frame(minWidth: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.team.name).font(.body1Bold)
-                    Text(row.record).font(.body2).foregroundStyle(.softText)
-                    ForEach(store.adjustments(for: row.team), id: \.self) { Text($0).font(.body2Bold) }
-                }
-                Spacer()
-                VStack {
-                    Text(Scoring.pointsLabel(row.points)).font(.heading2).monospacedDigit()
-                    Text(row.points > 0 && row.points <= 1 ? "point" : "points").font(.body2)
-                }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .match(let event, let matchup): LeagueScorecard(event: event, playerID: matchup.playerIDs[0], showsResult: true)
+            case .golfer(let event, let id): GolferWeekSheet(event: event, golfer: store.player(id))
+            case .team(let team): TeamSeasonSheet(team: team)
+            case .makeup(let match): MakeupSheet(match: match) { self.sheet = .contact(.makeup) }
+            case .rules: LeagueRulesSheet()
+            case .contact(let topic): ContactLeagueSheet(topic: topic, week: store.season[weekIndex])
             }
-            .card()
-            .accessibilityElement(children: .combine)
         }
+    }
+
+    @ViewBuilder private var leaguePage: some View {
+        let event = store.season[weekIndex], team = store.myTeam
+        // A director who doesn't play has no team to show.
+        let shown = team == nil && section == .team ? .results : section
+        Text(store.league.name).font(.pageTitle).foregroundStyle(Color.neutral900).accessibilityAddTraits(.isHeader)
+        TabStrip(
+            options: (team == nil ? [] : [(.team, "Your Team")]) + [(.results, "Results"), (.standings, "Standings")],
+            selection: Binding { shown } set: { section = $0 })
+        if shown != .standings {
+            WeekPicker(weeks: store.season, index: Binding { weekIndex } set: { week = $0 })
+        }
+        switch shown {
+        case .team: if let team { YourTeamBoard(team: team, event: event, sheet: $sheet) { onScore(event) } }
+        case .results: ResultsBoard(event: event, sheet: $sheet)
+        case .standings: StandingsBoard(sheet: $sheet)
+        }
+        HStack(spacing: 12) {
+            Button("League Rules") { sheet = .rules }
+            // Nobody needs to write to themselves.
+            if store.me.name != store.league.director { Button("Contact League") { sheet = .contact(nil) } }
+        }
+        .buttonStyle(SmallButtonStyle(isPrimary: false))
+        .padding(.top, 8)
     }
 }
 
@@ -108,8 +108,8 @@ struct WeekPicker: View {
         HStack {
             button("chevron.left", by: -1, label: "Previous week")
             VStack {
-                Text(weeks[index].name).font(.heading2)
-                Text(weeks[index].date.formatted(.dateTime.month().day())).font(.body2)
+                Text(weeks[index].name).font(.heading3).accessibilityAddTraits(.isHeader)
+                Text(weeks[index].date.formatted(.dateTime.month().day())).font(.caption)
             }
             .frame(maxWidth: .infinity)
             button("chevron.right", by: 1, label: "Next week")

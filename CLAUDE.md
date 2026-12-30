@@ -8,10 +8,13 @@ Native SwiftUI golf league app. Read `docs/BRIEF.md` for users, MVP scope and sc
 - White cards on a #F9F9F9 page, with dark green text and round-ended green buttons. The app is light mode only.
 - Casual play is hidden, not deleted: see `Sandbagger/Features.swift`. UI tests show it with `-casualPlay`.
 - Log in is fake (`DemoLogin` picks a demo golfer, `PhoneAccounts` keeps sign ups on the phone). UI tests skip it and the splash with `-skipSplash`.
-- One person can hold several roles, each in one league: `LeagueStore.roles(in:)`. Use `playsInLeague` for matches and `isDirector` for Manage League. `isInLeague` means either.
+- One person can hold several roles, each in one league: `LeagueStore.roles(in:)`. Use `playsInLeague` for matches and `isDirector` for Manage League, the round green button on the League tab. `isInLeague` means either.
 - A substitute replaces the absent golfer's ID in that week's `Event` (`Event.substituting`). Read weeks from `store.weeks`, not `SampleData.leagueWeeks`, and handicaps from `store.indexes`.
 - Only a director changes a submitted league score (`LeagueStore.correctScore`). Changes are never erased: each keeps who, why, before and after (`ScoreCorrections.swift`). Both teams are told on Home, and results, standings and the scorecard show the adjustment.
-- The League tab opens with the golfer's match (`MatchupCard`) from Not started to Live to Complete. Live means scores on this phone. It shows no "2UP" for the team, because each pair plays its own match.
+- The League tab has three tabs (`LeagueBoards.swift`): Your Team, Results and Standings. A director who doesn't play has no Your Team. Rows open sheets (`LeagueSheets.swift`, and `LeagueScorecard` for a match). Lists go on one card with lines between rows (`ListCard`), never a card per row.
+- Weeks run through `store.season`: played weeks, then coming ones, which show only their matches. A postponed match (`SampleData.postponed`, one made-up example) has no scores or points and stays under Schedule Makeup.
+- League Rules lists only what the league does its own way (`SampleData.localRules`, placeholders). Contact League starts a message to the director, but nothing is really sent yet.
+- The golfer's match is a `MatchupCard`, from Not started to Live to Complete. Live means scores on this phone. It shows no "2UP" for the team, because each pair plays its own match.
 - Leaving a round asks first. Finish Later keeps a changed but unsaved hole as a draft; it still doesn't count.
 - Every hole is suggested at par, but counts only once the user saves it.
 - Leaderboards show submitted scorecards only. No live scoring.

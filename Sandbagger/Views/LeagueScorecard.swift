@@ -5,30 +5,49 @@ struct LeagueScorecard: View {
     let event: Event
     /// Anyone in the match.
     let playerID: String
+    /// Adds when it was played, the points and how they were won. Used for matches on the League page.
+    var showsResult = false
     @Environment(LeagueStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// Everything on the card grows together with the text size chosen in iOS Settings.
-    @ScaledMetric(relativeTo: .caption) private var unit = 1.0
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 if let matchup = event.matchup(for: playerID) {
                     VStack(spacing: 24) {
-                        Text("\(matchup.home.name) vs. \(matchup.away.name)")
-                            .font(.body1Bold).multilineTextAlignment(.center)
-                            .accessibilityAddTraits(.isHeader)
+                        VStack(spacing: 4) {
+                            Text("\(matchup.home.name) vs. \(matchup.away.name)")
+                                .font(.body1Bold)
+                                .accessibilityAddTraits(.isHeader)
+                            if showsResult {
+                                Text("\(event.date.formatted(.dateTime.weekday(.wide).month().day())) \u{2022} \(event.holesLabel)").font(.caption)
+                            }
+                        }
+                        .multilineTextAlignment(.center)
+                        if showsResult {
+                            if store.result(of: matchup, in: event) != nil {
+                                MatchPoints(event: event, matchup: matchup)
+                            } else {
+                                Text(store.missing(from: matchup, in: event)).font(.body2Bold).multilineTextAlignment(.center)
+                            }
+                        }
                         if typeSize.isAccessibilitySize {
                             // Side by side, the largest text would break the names apart.
                             StrokeNotes(event: event, matchup: matchup)
                         } else {
                             teams(matchup)
                         }
-                        if isWide {
-                            ScrollView(.horizontal) { table(matchup).frame(width: 346 * unit) }
-                        } else {
-                            table(matchup)
+                        ScorecardTable(event: event, matchup: matchup)
+                        if showsResult, let result = store.result(of: matchup, in: event) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("How the points were won").font(.body2Bold).accessibilityAddTraits(.isHeader)
+                                ForEach(result.lines) { Text(store.explain($0, in: matchup)) }
+                                if event.format == .matchPlay, !typeSize.isAccessibilitySize {
+                                    ForEach(store.strokeNotes(for: matchup, in: event), id: \.self) { Text($0).foregroundStyle(.softText) }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         let changes = store.corrections(in: event, for: matchup.playerIDs)
                         if !changes.isEmpty {
@@ -46,7 +65,7 @@ struct LeagueScorecard: View {
             }
             .foregroundStyle(Color.ink)
             .background(.white)
-            .navigationTitle("Scorecard")
+            .navigationTitle(showsResult ? event.name : "Scorecard")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -56,9 +75,6 @@ struct LeagueScorecard: View {
         }
         .presentationDragIndicator(.visible)
     }
-
-    /// Larger text needs more room than the phone has, so the card scrolls sideways.
-    private var isWide: Bool { typeSize > .large }
 
     // MARK: Teams
 
@@ -97,14 +113,33 @@ struct LeagueScorecard: View {
         guard let index = store.indexes[id] else { return name }
         return "\(name) (\(index.formatted(.number.precision(.fractionLength(1)))))"
     }
+}
 
-    // MARK: Holes
+/// Hole by hole scores for a whole match, or for one golfer and their opponent.
+struct ScorecardTable: View {
+    let event: Event
+    let matchup: Matchup
+    var golfer: String?
+    @Environment(LeagueStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Everything on the card grows together with the text size chosen in iOS Settings.
+    @ScaledMetric(relativeTo: .caption) private var unit = 1.0
 
-    private func table(_ matchup: Matchup) -> some View {
-        VStack(spacing: 0) {
+    var body: some View {
+        // Larger text needs more room than the phone has, so the card scrolls sideways.
+        if typeSize > .large {
+            ScrollView(.horizontal) { table.frame(width: 346 * unit) }
+        } else {
+            table
+        }
+    }
+
+    private var table: some View {
+        let pairings = matchup.pairings.filter { golfer == nil || golfer == $0.home || golfer == $0.away }
+        return VStack(spacing: 0) {
             line("HOLE", event.holes.map { "\($0.number)" }, total: "Total").fontWeight(.bold)
-            ForEach(Array(matchup.pairings.enumerated()), id: \.offset) { index, pair in
-                let before = index == 0 ? [] : tees(matchup.pairings[index - 1])
+            ForEach(Array(pairings.enumerated()), id: \.offset) { index, pair in
+                let before = index == 0 ? [] : tees(pairings[index - 1])
                 ForEach(tees(pair).filter { !before.contains($0) }, id: \.self) { parLines($0) }
                 scores(pair.home)
                 scores(pair.away).padding(.bottom, 8 * unit)
@@ -178,6 +213,8 @@ struct LeagueScorecard: View {
         }
         .font(.interFixed(12 * unit, .regular))
     }
+
+    private func count(_ strokes: Int) -> String { strokes == 1 ? "1 Stroke" : "\(strokes) Strokes" }
 
     private func summary(
         _ id: String, card: Scorecard, outcomes: [Scoring.HoleOutcome], received: [Int], changed: Set<Int>
